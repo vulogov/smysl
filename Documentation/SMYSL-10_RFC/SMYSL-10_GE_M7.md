@@ -2,8 +2,8 @@
 
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
-questions are settled. M7-P1 to M7-P3, the held-out M7-P3H and repetition 2's M7-P3R done (§11, A1 to A8);
-M7-P4's pilot done and its scored passes frozen (A7); M7-P5 not run.
+questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
+(§11, A1 to A9); M7-P5 not run.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -867,6 +867,108 @@ Reported with the gates:
   pooled reading, with G-9's failure beside it. This replaces A5-8's "undecided". RE2 has no unseen
   cases left. M7-P4 is reported apart (A6-1). It tells whether a second model shows the same
   difference, not whether §11 stands.
+
+### A9. M7-P4, the hosted run on Claude Haiku 5.5 (2026-11-28)
+
+M7-P4 ran at `117567e`, as A7-5 froze it. The harness has not changed since A7's commit,
+`1089da0`. There were three passes, each running `sample.txt` (repetition 1, 90 cases) on (a)
+then (b), on `claude-haiku-5-5`, with thinking off and effort `medium`.
+
+- **Duration.** The passes took 5 h 27 min, from 2026-11-27 23:35 to 2026-11-28 05:02 (MST).
+- **Requests.** There were 8,554 requests. Every one returned a reply that parsed as the API's
+  response, none was refused, and the cap was never reached.
+- **Scores.** Every case and arm of every pass is in `fixtures/ge_m7/scores-m7p4.tsv`: 540 rows,
+  with a `pass` column.
+- **Intervals.** As A6-12: paired by case, a case's three passes summed, seed 20261126.
+
+The results are reported apart from §11's decision (A6-1, §6).
+
+| Arm | AC@1 | AC@3 | AC@5 | Claims | Fabricated (tolerant) | TQ flags (real) | Unused | Protocol failures | Forced | Steps | Input tokens / run | s / run |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| (a) | 0.430 | 0.481 | 0.485 | 1,299 | 45 (3.5 %) | — | 0.957 | 3 | 0 | 16.1 | 107,039 | 35.3 |
+| (b) | 0.456 | 0.515 | 0.515 | 1,185 | 25 (2.1 %) | 21 (20) | 0.954 | 2 | 0 | 15.6 | 101,421 | 34.6 |
+
+AC@k is over all 270 runs of an arm. The strict and tolerant rates agree in both arms.
+
+| Gate | Measured | Read |
+|---|---|---|
+| **H-1** (G-1) | (b) − (a): −0.0135, [−0.0287, +0.0005] | **Fails**: the upper end is above 0 |
+| **H-2** (G-2) | TQ precision in (b): 20 of 21 (0.952) | **Holds** |
+| **H-3** (G-5, sampled) | Range over the passes: AC@3 (a) 0.078, (b) 0.044; fabrication rate (a) 0.0115, (b) 0.0097. Each must be below \|H-1\| = 0.0135 | **Fails**, on AC@3 in both arms. The fabrication ranges are below it |
+| **H-4** (G-8) | 5 of 540 agent runs (0.9 %), all `parse` | **Holds** |
+
+Reported with the gates:
+
+- **(a)'s fabrication rate.** 3.5 %, in 27 of the 90 cases. A2-4's floor does not apply.
+- **G-3.** TQ recall in (b) is 1.00: every fabricated claim that was a quote, 20 of them, was
+  flagged.
+- **Without forced answers.** H-1 is unchanged, since no run was forced.
+- **AC@k, (b) − (a).** AC@1 +0.026, [−0.041, +0.089]; AC@3 +0.033, [−0.030, +0.093].
+- **Per pass.**
+
+  | Pass | (a) AC@3 | (b) AC@3 | (a) fabricated | (b) fabricated | (b) − (a) | $ |
+  |---|---|---|---|---|---|---|
+  | 1 | 0.522 | 0.533 | 14 of 454 | 8 of 393 | −0.0105 | 0.623 |
+  | 2 | 0.478 | 0.489 | 17 of 402 | 10 of 377 | −0.0158 | 0.624 |
+  | 3 | 0.444 | 0.522 | 14 of 443 | 7 of 415 | −0.0147 | 0.610 |
+
+- **A9-1. The difference is not shown on this model, and the run could not have shown it.**
+  - **H-1 fails.** The interval's upper end is +0.0005, as H-1's row says. §11's local reading
+    stands, and its generality to another model is not claimed.
+  - **H-3 fails too.** That makes H-1 undecided whatever its interval.
+  - **Why H-3 fails.** Sampled at 1, Haiku's answers move between passes: a case keeps its AC@3
+    outcome across all three passes in only 56 (a) and 57 (b) of the 90. The fabrication rate
+    moves less than the difference, by 0.0115 and 0.0097.
+  - **What is observed.** In every pass, (b) fabricates less than (a), by 1.1 to 1.6 points.
+    Pooled, it is 2.1 % against 3.5 %.
+  - **Where (a)'s fabrications are.** They fall in 27 cases, but they are uneven: one case,
+    Sock Shop's `orders_socket`, has 7 of the 45.
+  - **The 84 local cases read almost the same.** M7-P3R on qwen gave −0.0125, [−0.0286,
+    +0.0005]. On two unrelated models, a difference of this size has an interval that just
+    reaches 0 at 84 to 90 cases.
+- **A9-2. Haiku against the local model, on the same 90 cases.** M7-P3's numbers on repetition 1,
+  on qwen2.5:14b-instruct, beside this run's:
+
+  | | AC@1 (a) / (b) | AC@3 (a) / (b) | Fabricated (a) / (b) | Steps (a) / (b) | Forced (a) / (b) |
+  |---|---|---|---|---|---|
+  | qwen2.5:14b (M7-P3) | 0.244 / 0.200 | 0.300 / 0.200 | 4.8 % / 1.5 % | 18.6 / 14.3 | — (no forced answer then) |
+  | Haiku 5.5 (M7-P4, 3 passes) | 0.430 / 0.456 | 0.481 / 0.515 | 3.5 % / 2.1 % | 16.1 / 15.6 | 0 / 0 |
+
+  - **Accuracy.** Haiku finds the root cause about twice as often as qwen, in both arms. On
+    Haiku, the ledger costs no accuracy: (b) is ahead at AC@1 and AC@3, within the intervals.
+    On qwen, it cost accuracy (A5-5, A8-2).
+  - **Against BARO.** Haiku is still below BARO alone, which has AC@3 0.656 on these cases
+    (AC@1 0.322). Haiku is above BARO at AC@1.
+  - **Train Ticket.** It is the weak system again, at AC@3 0.27 in both arms, against 0.53–0.64
+    on the other two.
+  - **Cost of the ledger.** (b) uses about as many steps and tokens as (a) on Haiku, 5 % fewer
+    input tokens. On qwen, (b) used about 35 % fewer, in fewer steps.
+- **A9-3. TQ on this model.**
+  - **Flags.** (b) wrote 1,005 quotes. TQ raised 21 `SMY-W606`, and 20 of them were real
+    fabrications by the oracle.
+  - **The false flag.** It is on a hypothesis's `q[0]` quote that the tolerant match accepts, in
+    `RE2-OB/recommendationservice_cpu/1`, pass 3. It is the kind of spelling A5 saw once on qwen.
+  - **Missed fabrications.** No fabricated quote went unflagged.
+  - **Where (b)'s fabrications are.** Of its 25, 20 are quotes, which TQ flagged. The other 5
+    are not quotes, so TQ cannot see them.
+- **A9-4. Protocol failures and forced answers.**
+  - **Protocol failures.** There were 5 in 540 runs: 3 in (a), at steps 11, 13 and 20, and 2 in
+    (b), at steps 10 and 23. All are replies that did not parse as a step, despite structured
+    output, and all came before the budget.
+  - **Forced answers.** No run reached the forced answer.
+  - **Argument errors.** There were 59 in (a) and 45 in (b), over 270 runs each.
+- **A9-5. Cost.** The three passes cost $1.857, against A7-6's estimate of $1.85 and the $10 cap.
+  - **Tokens.** 56.3 M input tokens, 91.8 % of them read from the cache, and 1.53 M output tokens.
+  - **Largest prompt.** 19,433 API tokens, against the 32,768 limit (A7-3).
+  - **Total.** Including the pilot, M7-P4 spent about $1.93.
+- **A9-6. What this decides.**
+  - **§11.** H-1 to H-4 are reported apart (§6), and §11 stays as A8 records it.
+  - **SMYSL-3 §26.** GE-M7's row gains the hosted reading: same sign, undecided, and no accuracy
+    cost.
+  - **What remains.** M7-P5 (M7-T, Train-Ticket) is the remaining phase, gated on its own
+    approval. A tighter hosted reading would need more cases than this sample, and RE2 has no
+    unseen cases left for it.
+  - **RCAEval's data.** No open phase needs it any more, and it is deleted on approval.
 
 ## 12. R1 (2026-11-25)
 

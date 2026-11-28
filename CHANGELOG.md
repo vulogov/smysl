@@ -127,6 +127,13 @@ close. None of it moved in 1.21.
   result. G-12 holds, with 4 protocol failures in 252 runs. Completed from BARO's ranking, (e)
   falls two cases short of BARO at AC@3 this time. Scores per case in
   `fixtures/ge_m7/scores-m7p3r.tsv`; RFC SMYSL-10 A8.
+- **GE-M7 on Claude Haiku 5.5 (M7-P4): the same sign, undecided, reported apart.** Over three
+  sampled passes of the 90-case sample, (b) fabricates 2.1 % of claims against (a)'s 3.5 %, lower
+  in every pass. The interval, [−0.029, +0.0005], reaches 0 (H-1 fails). Answers vary between
+  passes more than the difference (H-3 fails). TQ's precision is 0.95, and it missed no
+  fabricated quote. Unlike on the local model, the ledger costs Haiku no accuracy: AC@1 is 0.456
+  against 0.430. The run cost $1.86. Scores per pass in `fixtures/ge_m7/scores-m7p4.tsv`; RFC
+  SMYSL-10 A9.
 
 ## 1.21.0 — 2026-11-25
 
