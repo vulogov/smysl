@@ -970,6 +970,156 @@ Reported with the gates:
     unseen cases left for it.
   - **RCAEval's data.** No open phase needs it any more, and it is deleted on approval.
 
+### A10. M7-P5, the testbed stage: pre-registration (2026-11-28, frozen)
+
+M7-R is read. §11 stands on the local model (A8), and a hosted model shows the same sign (A9).
+What RCAEval could not test is the question D-T12 chose Train-Ticket for: whether change units
+help an agent when a change is the cause (§1, §7). A10 makes §7's plan exact.
+
+It splits M7-P5 into three steps, each gated on its own approval:
+
+- **M7-P5a.** Deploy Train-Ticket once and measure it.
+- **M7-P5b.** A pilot, after which A11 freezes the scored run.
+- **M7-P5c.** The scored run.
+
+M7-R's path does not change, so its results stay reproducible at their commits. Nothing in the
+published API changes (§8).
+
+**What is built (before M7-P5a ends).**
+
+- **A10-1. Captured live, scored as replay.** Each case is recorded once from the running
+  deployment, into a case directory in RE2's layout.
+  - **What a case directory holds:** `inject_time.txt`, `simple_metrics.csv`, `logs.csv` and
+    `traces.csv`, plus `k8s/`: the namespace's objects, snapshotted every 30 s.
+  - **What the agent runs on:** that directory, with M7-R's harness. This keeps the loop, the
+    oracle and the scoring that M7-R measured, so a run can be repeated without the cluster.
+  - **What stays out of the agent's reach:** the script's own log of the case is the oracle's
+    label (`case.json`: the changes made, which one is causal, and the fault).
+  - **Where the tooling lives:** in `examples/ge_m7/testbed/`, as scripts and manifests. The
+    harness gains a loader for `k8s/`.
+- **A10-2. The change path.**
+  - **From snapshots to change units.** Snapshots become `x.tel/change` units through
+    `smysl_tel::snapshot` and `diff` under `k8s/1`, as SMYSL-3 §8 defines them, with its noise
+    filters. No `Secret` data is read.
+  - **The new tool.** A seventh tool, `changes(from, to)`, lists the change units in a window:
+    object, pointer, op, from and to, with an id for each. It is consulted like every other
+    tool. In (a) it returns the same text, without a ledger.
+  - **Anonymisation.** Object names, labels, environment values and image names are anonymised
+    as §5.2 does service names.
+- **A10-3. The answer gains one field.** The answer gets `"change": "<id>" | null`, in every arm:
+  the change the agent holds responsible, if any. In (b), a hypothesis can also cite the change
+  unit in its grounds through `explains`. That is reported, and the gate reads the answer
+  field, so that both arms are scored the same way (§2).
+- **A10-4. Leakage, extended.** Beyond §5.2's check:
+  - no tool result names a fault type, the fault-injection tool, or its namespace;
+  - Chaos Mesh's objects are never snapshotted;
+  - the causal change is evidence, not a label: it names its object, as any change does.
+
+**M7-P5a, the deployment, measured.** It has no scored run.
+
+- **A10-5. Where.** First, locally: `kind` on this machine (24 GB, 18 cores), with Train-Ticket's
+  JVM heaps capped.
+  - **The release.** Train-Ticket's last tagged release and its Helm chart.
+  - **The rest of the stack.** Prometheus with cAdvisor for metrics, Train-Ticket's built-in
+    tracing to Jaeger, container logs, a load generator running its standard user flows, and
+    Chaos Mesh.
+  - **Downloads.** Everything is downloaded, on approval: the images, of a size to be measured.
+  - **If it does not fit,** M7-P5a reports the measured size and a priced cloud cluster, and stops
+    for a decision. Nothing is spent without approval.
+- **A10-6. Exit.**
+  1. Every pod is Ready, and the load runs for one hour with at least 2 GB of memory to spare.
+  2. Every fault type in A10-7 is injected once, on a trial case that is not scored, and each is
+     visible at its root service in the captured metrics or traces. A type that is not visible
+     is dropped from the set.
+  3. The leakage check passes on the trial cases.
+  4. These are measured and stated: capture time and size per case, and the services the load
+     reaches (the pool for root causes, A10-8).
+
+**The cases.**
+
+- **A10-7. Two kinds of case, each with changes.** Every case has 3 to 5 scripted changes in the
+  30 minutes before the fault, on different services. An agent that always names the latest
+  change must lose.
+
+  | Kind | Count | Fault | The changes |
+  |---|---|---|---|
+  | **C** (change-caused) | 60: 5 types × 12 | The fault *is* one of the changes: CPU limit cut to 100m; memory limit below the working set; a downstream URL or port set wrong; a readiness probe path broken; replicas of a service set to 0 | One causal, the rest benign |
+  | **D** (distractor) | 30: 3 types × 10 | Chaos Mesh, as RE2's types: CPU stress, network delay, packet loss | All benign |
+
+  The benign changes are one of four kinds, on a service other than the root:
+  - replicas 1 → 2;
+  - an unused environment variable added;
+  - a resource *request* raised;
+  - an image pull policy changed.
+
+  Each of these is a `config` or `membership` leaf under `k8s/1`, so it is a change unit.
+- **A10-8. How cases are drawn.**
+  - **Root services.** Drawn from the services the load reaches (A10-6), round-robin by type, and
+    seeded with 20261128.
+  - **Each case's script.** It is fixed by `fixtures/ge_m7/testbed-cases.txt`, which is
+    committed before the pilot and lists the root, fault, changes and times.
+  - **Order.** One case at a time, with the deployment reset to its baseline between cases.
+- **A10-9. The alert.** As §5.3: "something is wrong from t". For a C case, `t` is the causal
+  change's minute, rounded down; for a D case, the injection's minute, rounded down.
+
+**The run.**
+
+- **A10-10. Arms, model and harness.**
+  - **Arms.** (a) and (b), the arms G-6 compares. (c), BARO, costs no model time, and is
+    reported. (d) and (e) are not run: BARO ranks services, not changes, and G-6 does not read
+    them.
+  - **Model.** `qwen2.5:14b-instruct` at temperature 0, as A4 (D-T13). No hosted arm is planned.
+    A9 showed that a sampled model needs passes this stage cannot afford. One hosted arm would
+    need its own amendment.
+  - **Harness.** Prompt, 25 steps, the forced answer, caps and context are A4's. The only
+    additions are the seventh tool, the answer's `change` field, and the prompt's two
+    sentences describing them; these are frozen by A11 after the pilot.
+
+**Gates.** Intervals as §6: paired by case, 10,000 case-resampled draws, seed 20261128.
+
+- **A10-11.**
+
+  | Gate | Statement | Fails means |
+  |---|---|---|
+  | **G-6** (§7, made exact) | On the 60 C cases, (b) − (a) in the rate at which the answer's `change` is the causal change: the lower end is above 0. It counts only if G-13 holds | Change units in the ledger do not help an agent find a change that caused a fault. D-T12 is closed as tested and not supported. SMYSL-3's change path stands on its own uses (TL-P2), not on GE-M7 |
+  | **G-13** (no false blame) | On the 30 D cases, (b) − (a) in the rate at which the answer names any change: the upper end is below +0.10 | (b) blames changes indiscriminately. G-6 is not read as a pass whatever its interval |
+  | **G-14** (G-8 again) | Protocol failures ≤ 2 % of agent runs (at most 3 of 180) | As G-8 |
+
+  Reported, not gated:
+  - AC@1, AC@3 and AC@5 of the root service, per kind and arm, and (c)'s;
+  - (a)'s and (b)'s rates of naming the causal change at all, in the top hypothesis or elsewhere;
+  - (b)'s grounds citing the causal change unit;
+  - the fabrication rate and G-1's difference on these 90 cases, a fourth sample of §11's
+    reading on a new system;
+  - TQ's precision and recall;
+  - unused evidence, and change units consulted against those in the window;
+  - forced answers, tokens and time.
+- **A10-12. What a reader should expect.** Both arms have the same `changes` tool. G-6 is
+  therefore not "seeing changes against not seeing them". It asks whether recording them as
+  units, consulted and citable, with kind 6's feedback, helps the agent pick the causal one. The
+  difference could be small. If G-6 fails with (a) already near the ceiling, A12 says so, and
+  it is not read as a flaw in §11.
+
+**Cost and approvals.**
+
+- **A10-13. Cost.**
+  - **M7-P5a.** Local time, and a download of the images, measured before anything is pulled.
+  - **The pilot (M7-P5b).** 6 cases: 4 C and 2 D, captured and run on (a) and (b).
+  - **The scored run (M7-P5c).** Capturing 90 cases at about 25 minutes each, for the fault, its
+    window and the reset, is about 38 h of cluster time, unattended. The agent runs are 180, about
+    4 h at A8's rates.
+  - **Spend.** Nothing, if `kind` holds Train-Ticket. A cloud cluster would be priced in M7-P5a's
+    report and needs its own approval.
+- **A10-14. Approvals, in order:**
+  1. this pre-registration;
+  2. the downloads for M7-P5a;
+  3. M7-P5a's report, and the cloud cluster if one is needed;
+  4. the pilot;
+  5. A11's freeze;
+  6. the scored run.
+
+  D-T12 is closed by A12, the reading of G-6, whichever way it goes.
+
 ## 12. R1 (2026-11-25)
 
 R1 read the draft against `dev/1.22.0` at `9084112`. What held: the ledger builders

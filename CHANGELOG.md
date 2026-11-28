@@ -134,6 +134,12 @@ close. None of it moved in 1.21.
   fabricated quote. Unlike on the local model, the ledger costs Haiku no accuracy: AC@1 is 0.456
   against 0.430. The run cost $1.86. Scores per pass in `fixtures/ge_m7/scores-m7p4.tsv`; RFC
   SMYSL-10 A9.
+- **GE-M7's testbed stage, pre-registered (RFC SMYSL-10 A10).** M7-P5 records Train-Ticket cases
+  live and scores them as replay with M7-R's harness, which gains a `changes` tool and an
+  answer's `change` field. There are 60 cases whose fault is one of the changes and 30
+  distractors whose changes are all benign. G-6 asks whether (b) names the causal change more
+  often than (a). G-13 makes sure it does not get there by blaming every change. M7-P5a deploys
+  locally on `kind` first.
 
 ## 1.21.0 — 2026-11-25
 
