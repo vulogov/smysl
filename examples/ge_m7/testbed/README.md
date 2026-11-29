@@ -1,9 +1,9 @@
 # GE-M7's testbed: Train-Ticket on `kind` (M7-P5a)
 
 These are the scripts that deployed and measured Train-Ticket v1.0.0 for RFC SMYSL-10's M7-P5a.
-A11 and A12 record what they found. The departures from the stock release are listed in A11-2,
-and A12-2 lists what changed after A11; the scripts here are at A12's configuration. They
-target an arm64 host running `kind` inside OrbStack. On an amd64 host, skip `rebase.sh`, and
+A11 to A13 record what they found. The departures from the stock release are listed in A11-2,
+and A12-2 and A13-2 list what changed after A11; the scripts here are at A13's adopted
+configuration (A13-4). They target an arm64 host running `kind` inside OrbStack. On an amd64 host, skip `rebase.sh`, and
 drop the steps in `tt-deploy.sh` that switch images to the rebased ones and cap the heaps.
 
 The scripts find their files beside themselves, so run them from a work directory outside the

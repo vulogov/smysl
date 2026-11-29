@@ -3,8 +3,8 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11, and A12
-with the heaps and Nacos trimmed): it does not fit yet, and the next step is pending a decision.
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A13): with
+the JVMs' malloc arenas limited it fits, and a longer soak with the capture stack is next.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1331,6 +1331,75 @@ installed. As A10-5 requires, M7-P5a stops again for a decision (A12-6).
 
   Whichever is chosen, A10-6's exit is unchanged. The hour is run again, and for longer than
   an hour if the drift persists.
+
+### A13. M7-P5a, the JVMs trimmed outside the heap (2026-11-29)
+
+This is option 2 of A12-6, trimming each JVM outside its heap. A13 runs it in three steps. Each
+run starts from a clean namespace, adds the step to A12's setup, and repeats A11-3's hour. The
+cluster and images are A12's, and all three hours ran on 2026-11-29.
+
+**A10-6's first exit now holds.** The setup adopted is A12's plus `MALLOC_ARENA_MAX=2`, and
+nothing else (A13-4). Its spare memory never fell below 5,769 MiB, against the 2 GB required.
+The capture stack is still not installed, so the exit is read again once it is (A13-6).
+
+- **A13-1. Numbering.** This report takes A13. The freeze after the pilot, which A12-1 made A13,
+  becomes A14, and the reading of G-6 becomes A15.
+- **A13-2. The three runs.** Each adds to A12-2's setup, in all 45 Java containers and in Nacos:
+  - **(i)** `MALLOC_ARENA_MAX=2`, `-XX:ReservedCodeCacheSize=32m` and `-XX:TieredStopAtLevel=1`
+    (compilation by C1 only), 01:43:18 to 02:43:43 MST;
+  - **(ii)** the same without `TieredStopAtLevel`, 03:24:07 to 04:24:37;
+  - **(iii)** `MALLOC_ARENA_MAX=2` only, 05:03:25 to 06:03:53.
+- **A13-3. Results**, beside A12-3's hour.
+
+  | | A12 | (i) | (ii) | (iii) |
+  |---|---|---|---|---|
+  | Requests, in 3,600 s | 26,620 | 26,099 | 25,324 | 26,548 |
+  | Non-200 / restarts | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+  | Latency p50 / p90 / p99 (ms) | 12 / 64 / 136 | 20 / 94 / 209 | 18 / 167 / 454 | 12 / 72 / 161 |
+  | CPU of the namespace (s) | 1,475 | 2,166 | 5,346 | 1,701 |
+  | Available MiB, first sample | 2,592 | 8,908 | 7,206 | 6,987 |
+  | **Available MiB, minimum** | **1,225** | **8,401** | **6,435** | **5,769** |
+  | Fall, MiB/min, over minutes 0–20 / 20–40 / 40–60 | 36.0 / 15.1 / 8.9 | 14.3 / 6.4 / 3.6 | 23.1 / 6.0 / 2.8 | 36.5 / 12.4 / 5.9 |
+  | The namespace's working set (GiB) | 16.4 | 9.4 | 11.3 | 11.9 |
+  | A reached Java service (MiB) | 300–450 | 180–245 | 220–300 | 230–330 |
+  | Nacos (MiB) | 811 | 453 | 512 | 531 |
+
+  The rates of fall are least-squares slopes over each third of the hour. All 50 pods were
+  Ready in 72, 95 and 96 s respectively.
+- **A13-4. What each step does.**
+  - **The arena limit saves the most.** By itself, in (iii), it frees about 4.5 GB at the
+    minimum against A12, at the cost of 15 % more CPU and no change in latency. So A12-4's
+    memory outside the heap was mostly glibc's malloc arenas, one per thread up to 8 × 18
+    cores, rather than the heap or the code cache. A12's −Xmx160m stays: it does no harm, and
+    it bounds the heaps.
+  - **C1-only saves memory but costs latency.** Over (iii), (i) saves about 2.6 GB more, but
+    p50 rises by 1.7 times, p90 by 1.3 times and CPU by 27 %, so the services run slower than
+    stock.
+  - **A 32 MB code cache is harmful with tiered compilation.** In (ii), the cache is too small
+    for both compilers' code, so it is flushed and recompiled all hour long. On
+    ts-order-service, the C2 compiler thread used 296 s of CPU over the hour; each request
+    thread used about 8 s. The logs show no "CodeCache is full" warning. This is the worst of
+    the three runs on CPU and on latency at p90 and p99.
+  - **Adopted: (iii).** It is the closest of the three to stock behaviour that fits, and it is
+    one environment variable on top of A12-2.
+- **A13-5. The services reached, in (iii).** The idle floor is 15.1 s. At A11-4's ratio of 1.38
+  times the floor, the 29 reached Java services are the same as in A11 and A12. Delivery, the
+  lowest of them, is at 23.4 s, and auth, the highest of the rest, is at 19.1 s. A10-8's pool
+  stays the 29.
+- **A13-6. What remains of the exit.**
+  - **The margin.** With the capture stack's expected 1 to 1.5 GB taken off (A11-5), (iii)
+    leaves about 4.3 GB, or about 2.3 GB above A10-6's 2 GB.
+  - **Drift.** In (iii), memory fell all hour, more slowly in each third: by 36.5, then 12.4,
+    then 5.9 MiB a minute. At the last rate, the 2.3 GB would be gone in about 6.5 h, which is
+    short of A10-13's 38 h of capture. One hour cannot tell that apart from a plateau.
+  - **The next step.** A soak of about 4 h, with Prometheus with cAdvisor and the tracer
+    installed. It measures the stack's memory, and whether the fall stops. Exit 1 is read on
+    that soak, and A10-6's 2 GB stands unchanged.
+  - **A guard, whichever way it goes.** Before each case, the capture script reads spare memory
+    and redeploys the namespace when it is below 3 GB. The redeploy is logged in the case's
+    `case.json` and is never visible to the agent.
+  - **Still to do.** Exits 2 and 3 (the fault trials, and the leakage check), and the capture
+    time and size from exit 4, have not been reached. Chaos Mesh is not installed.
 
 ## 12. R1 (2026-11-25)
 

@@ -154,6 +154,13 @@ close. None of it moved in 1.21.
   saving. The heap cap saved almost nothing, because each JVM keeps more than 250 MiB outside
   its heap. The next step is a decision: remove the 14 idle services, trim the JVMs outside the
   heap, or move to a cloud host.
+- **GE-M7's testbed fits locally (RFC SMYSL-10 A13).** The memory each JVM kept outside its
+  heap was mostly glibc's malloc arenas. `MALLOC_ARENA_MAX=2` alone raises the low point of
+  spare memory from 1,225 MiB to 5,769 MiB, against the 2 GB the exit asks for. Latency stays
+  as before (p50 12 ms, p99 161 ms), and CPU rises 15 %. Two other trims were measured and not
+  adopted: C1-only compilation saves another 2.6 GB but slows the services, and a 32 MB code
+  cache leaves the C2 compiler recompiling all hour. Memory still falls slowly at the end of
+  the hour, so a longer soak with the capture stack installed is next.
 
 ## 1.21.0 — 2026-11-25
 

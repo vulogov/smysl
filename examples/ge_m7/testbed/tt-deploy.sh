@@ -48,7 +48,7 @@ python3 -I - "$JOPTS" <<'P'
 import sys
 p='deployment/kubernetes-manifests/quickstart-k8s/yamls/deploy.yaml'; s=open(p).read()
 n=s.count('          env:\n')
-s=s.replace('          env:\n','          env:\n            - name: JAVA_TOOL_OPTIONS\n              value: "%s"\n'%sys.argv[1])
+s=s.replace('          env:\n','          env:\n            - name: JAVA_TOOL_OPTIONS\n              value: "%s"\n            - name: MALLOC_ARENA_MAX\n              value: "2"\n'%sys.argv[1])
 open(p,'w').write(s); print('heap cap added to',n,'containers')
 P
 # The Java services and the dashboard run on native images (rebase.sh, rebased.txt); the Node,
