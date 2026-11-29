@@ -1,0 +1,41 @@
+diff --git a/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/configmap.yaml b/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/configmap.yaml
+index d49e443..f2f5e46 100644
+--- a/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/configmap.yaml
++++ b/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/configmap.yaml
+@@ -4,4 +4,4 @@ metadata:
+   name: {{ .Release.Name }}
+   namespace: {{ .Release.Namespace }}
+ data:
+-  NACOS_ADDRS: "{{ .Release.Name }}-0.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort}},{{ .Release.Name }}-1.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort}},{{ .Release.Name }}-2.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort}}"
+\ No newline at end of file
++  NACOS_ADDRS: "{{ .Release.Name }}-0.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort }}"
+diff --git a/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/statefulset.yaml b/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/statefulset.yaml
+index d4893f8..24fce44 100644
+--- a/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/statefulset.yaml
++++ b/deployment/kubernetes-manifests/quickstart-k8s/charts/nacos/templates/statefulset.yaml
+@@ -5,7 +5,7 @@ metadata:
+   namespace: {{ .Release.Namespace }}
+ spec:
+   podManagementPolicy: OrderedReady
+-  replicas: 3
++  replicas: {{ .Values.nacos.replicaCount }}
+   revisionHistoryLimit: 10
+   selector:
+     matchLabels:
+@@ -35,7 +35,15 @@ spec:
+             - name: PREFER_HOST_MODE
+               value: hostname
+             - name: MODE
+-              value: cluster
++              value: standalone
++            - name: SPRING_DATASOURCE_PLATFORM
++              value: mysql
++            - name: JVM_XMS
++              value: 256m
++            - name: JVM_XMX
++              value: 512m
++            - name: JVM_XMN
++              value: 128m
+             - name: NACOS_SERVERS
+               value: "{{ .Release.Name }}-0.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort}} {{ .Release.Name }}-1.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort}} {{ .Release.Name }}-2.{{ .Values.nacos.headlessService }}.{{ .Release.Namespace }}.svc.{{ .Values.nacos.domainName }}:{{ .Values.nacos.serverPort}}"
+           envFrom:
