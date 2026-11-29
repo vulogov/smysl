@@ -3,8 +3,8 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11): it does
-not fit, and a cloud host is pending approval.
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11, and A12
+with the heaps and Nacos trimmed): it does not fit yet, and the next step is pending a decision.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1252,6 +1252,85 @@ reached services (exit 4) were measured.
   Option 2 is recommended: it fixes the margin and removes most of A11-2's departures. The
   deployment scripts carry over unchanged, apart from the image rebase step, which is dropped.
   A10-14's third approval (this report, and the cloud host) is pending.
+
+### A12. M7-P5a again, with the heaps and Nacos trimmed (2026-11-28)
+
+A11-6 gave two ways forward: tighten the deployment locally, or move to a cloud host. Option 1
+was chosen, limited to its first two steps: cap the Java heaps at −Xmx160m, and shrink Nacos.
+Removing the idle services was not taken. The cluster and its images were rebuilt from
+`examples/ge_m7/testbed/` and downloaded again on approval. The hour was then re-run exactly as
+A11-3 ran it.
+
+**A10-6's first exit fails again.** The low point of spare memory rises from 269 MiB to
+1,225 MiB, against the 2 GB required. As before, this is with the capture stack not yet
+installed. As A10-5 requires, M7-P5a stops again for a decision (A12-6).
+
+- **A12-1. Numbering.** This report takes A12. The freeze after the pilot, which A11-1 made A12,
+  becomes A13, and the reading of G-6 becomes A14.
+  A11-3 gives the namespace's working set as 17.7 GiB. It is 17,749 MiB, which is 17.3 GiB.
+- **A12-2. What changed from A11-2.** Every other departure in A11-2 stands.
+  - **Java heaps.** `JAVA_TOOL_OPTIONS` caps them at −Xmx160m instead of −Xmx256m, in all 45
+    containers.
+  - **Nacos, rebuilt for arm64.** `nacos/nacos-server:2.0.1`'s `/home/nacos` is copied onto
+    `eclipse-temurin:8-jre`, with the image's ENV, entrypoint, port and time zone, and with
+    `JAVA` pointed at Temurin's binary. It no longer runs under Rosetta.
+  - **Nacos's limits.** Its heap is −Xms256m, −Xmx384m and −Xmn128m. Its `JAVA_TOOL_OPTIONS` sets
+    `-XX:MaxMetaspaceSize=128m -Xss512k`. Nacos's own `JAVA_OPT_EXT` would not do this, because
+    its startup script places it after `-jar`, where the JVM reads it as an argument to the
+    program.
+
+  From a clean namespace, all 50 pods were Ready in 71 s, against A11's 124 s.
+- **A12-3. The hour** (22:29:47 to 23:30:13 MST), against A11-3.
+
+  | | A11 | A12 |
+  |---|---|---|
+  | Requests, in 3,600 s | 26,431 | 26,620 |
+  | Non-200 | 1 (a timeout) | 0 |
+  | Latency p50 / p90 / p99 (ms) | 12 / 73 / 165 | 12 / 64 / 136 |
+  | Restarts | 0 | 0 |
+  | Available MiB, idle before load | 2,858 | 3,724 |
+  | Available MiB at the first sample | 1,455 | 2,592 |
+  | **Available MiB, minimum** | **269** | **1,225** |
+  | Available MiB, median | 511 | 1,548 |
+  | The namespace's working set (GiB) | 17.3 | 16.4 |
+  | Nacos's working set (MiB) | 1,629 | 811 |
+
+  - **The trend.** Spare memory fell over the whole hour, by about 1,370 MiB. Over the last
+    20 minutes it was still falling, at about 6 MiB a minute, and the minimum is the last
+    sample, so there is no plateau. A11's hour had flattened after about 40 minutes.
+  - **This matters for the scored run.** A10-13's capture runs for about 38 hours. A deployment
+    whose memory has not settled after an hour would need to be reset between cases, or
+    measured over a longer run, before its margin can be trusted.
+- **A12-4. Where the saving came from, and where it did not.**
+  - **Nacos saved about 820 MiB.** Running it natively roughly halves its working set.
+  - **The heap cap saved almost nothing.** The Java services' working sets are almost unchanged
+    (300 to 450 MiB; ts-order-service went from 409 to 413 MiB). On ts-order-service, the RSS is
+    421 MiB and almost all of it anonymous memory (412 MiB), with the heap capped at 160 MiB.
+    So at least 250 MiB of each JVM sits outside the heap: metaspace, the code cache, thread
+    stacks (53 threads) and malloc arenas. The cap did not bind under this load, because the
+    heaps never needed 256 MiB.
+- **A12-5. The services reached (exit 4), measured again.**
+  - **The idle floor is lower:** 12.3 s of CPU over the hour, against 14.5 s.
+  - **Which services count as reached.** An absolute 20 s threshold no longer works with that
+    floor, so reach is measured relative to the floor. At 1.38 times the floor, which is
+    A11-4's 20 s over 14.5 s, the reached set is the same 29 Java services. Delivery, the
+    lowest of them, is at 18.1 s, and auth, the highest of the rest, is at 16.5 s.
+  - **The pool.** A10-8's pool of root services stays the 29.
+- **A12-6. The decision, again.** The low point is 1,225 MiB and still falling. The capture
+  stack has not been installed; it is expected to need about 1 to 1.5 GB. So about 2 to 2.5 GB
+  more must be freed, plus whatever drift a longer run shows.
+  1. **Remove the 14 idle services** (A11-6, the third step of option 1). That frees about
+     3.3 GB, measured: 10 Java services at about 300 MiB each, plus the four non-Java services.
+     It is the one remaining step whose size is known. The cost is the one A11-6 names: the
+     agent sees a smaller system than stock Train-Ticket, and A14 must say so.
+  2. **Trim the JVMs outside the heap.** These are new and unmeasured on Train-Ticket:
+     `MALLOC_ARENA_MAX=2`, a smaller `ReservedCodeCacheSize`, and C1-only compilation
+     (`TieredStopAtLevel=1`). Each is a further departure, and C1-only also changes the
+     services' latency, which the metrics show.
+  3. **A cloud amd64 host,** as A11-6 priced it.
+
+  Whichever is chosen, A10-6's exit is unchanged. The hour is run again, and for longer than
+  an hour if the drift persists.
 
 ## 12. R1 (2026-11-25)
 

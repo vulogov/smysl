@@ -147,6 +147,13 @@ close. None of it moved in 1.21.
   services. The VM's spare memory fell to 269 MiB, against the 2 GB the exit asks for, before
   any monitoring is installed. M7-P5a therefore stops for a decision; a cloud amd64 host of
   about 60 h is priced at $30 to $55.
+- **GE-M7's testbed, trimmed and measured again (RFC SMYSL-10 A12).** With Nacos rebuilt for
+  arm64 and the Java heaps capped at 160 MiB, the same hour served 26,620 requests, all of them
+  200, with no restarts. The low point of spare memory rose from 269 MiB to 1,225 MiB, still
+  short of the 2 GB required and still falling at the end of the hour. Nacos accounts for the
+  saving. The heap cap saved almost nothing, because each JVM keeps more than 250 MiB outside
+  its heap. The next step is a decision: remove the 14 idle services, trim the JVMs outside the
+  heap, or move to a cloud host.
 
 ## 1.21.0 — 2026-11-25
 

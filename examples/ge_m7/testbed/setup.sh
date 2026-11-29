@@ -4,7 +4,7 @@
 # the scripts here are copied into it, since they find their files beside themselves.
 set -e
 H=${0:A:h}; W=${1:?usage: setup.sh <workdir>}; mkdir -p $W/src; W=${W:A}
-cp $H/*.sh $H/*.py $H/*.yaml $H/images.txt $W/
+cp $H/*.sh $H/*.py $H/*.yaml $H/*.txt $H/*.Dockerfile $W/
 git clone -q --depth 1 --branch v1.0.0 https://github.com/FudanSELab/train-ticket.git $W/src/train-ticket
 git -C $W/src/train-ticket apply $H/patches/train-ticket-nacos.patch
 git clone -q https://github.com/FudanSELab/train-ticket-auto-query.git $W/src/auto-query

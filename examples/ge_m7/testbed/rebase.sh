@@ -3,8 +3,8 @@
 # environment, entrypoint, command and ports, and its Asia/Shanghai time zone. Images whose
 # entrypoint or command does not run java (Node, Python, Go) keep their originals. The
 # dashboard's OpenResty is rebuilt on an arm64 OpenResty, since LuaJIT does not start under
-# Rosetta. Writes rebased.txt: the deployments that use an m7p5/ image.
-W=${0:A:h}; n=0; start=$(date +%s); : > $W/rebased.txt
+# Rosetta, and Nacos is rebuilt the same way. Writes rebased.txt: the deployments that use an m7p5/ image.
+W=${0:A:h}; n=0; start=$(date +%s); mkdir -p $W/rebase; : > $W/rebased.txt
 for img in $(grep '^codewisdom/ts-' $W/images.txt); do
   name=${${img#codewisdom/}%%:*}
   ep=$(docker image inspect $img --format '{{json .Config.Entrypoint}}')
@@ -29,4 +29,6 @@ for img in $(grep '^codewisdom/ts-' $W/images.txt); do
     n=$((n+1)); echo $name >> $W/rebased.txt; echo "ok $n $name"
   else echo "FAIL $name: $(tail -c 300 $W/rebase/err.$name)"; fi
 done
+# Nacos, natively too (A12-2): its /home/nacos on Temurin 8, its startup script unchanged.
+docker build -q -t m7p5/nacos-server:2.0.1 -f $W/nacos.Dockerfile $W/rebase > /dev/null && echo "ok nacos-server"
 echo "built $n in $(( $(date +%s)-start )) s"

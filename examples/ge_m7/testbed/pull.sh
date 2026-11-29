@@ -10,6 +10,6 @@ while read img; do
     grep -qi 'rate limit\|toomanyrequests' $W/pull.err && { echo "RATE LIMITED"; exit 2; }
     sleep 20
   done
-done < $W/images.txt
+done < $W/host-images.txt
 echo "pulled $n in $(( $(date +%s) - start )) s"
 docker system df | head -2

@@ -6,7 +6,7 @@ set -e
 W=$(cd "$(dirname "$0")" && pwd)
 export KUBECONFIG=$W/kubeconfig
 ns=tt
-JOPTS="-Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -Xss512k"
+JOPTS="-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -Xss512k"
 cd $W/src/train-ticket
 source hack/deploy/utils.sh
 kubectl create namespace $ns --dry-run=client -o yaml | kubectl apply -f -
@@ -24,7 +24,7 @@ kubectl rollout status statefulset/nacosdb-mysql -n $ns --timeout=20m
 semisync_off nacosdb
 echo "== nacos"
 # The chart keeps cluster mode, which is what creates its services; the server itself runs standalone.
-helm install nacos --set nacos.replicaCount=1 --set nacos.db.host=nacosdb-mysql-leader --set nacos.db.username=nacos --set nacos.db.name=nacos --set nacos.db.password='Abcd1234#' $m/nacos -n $ns
+helm install nacos --set nacos.replicaCount=1 --set nacos.image.repository=m7p5/nacos-server --set nacos.image.tag=2.0.1 --set nacos.image.pullPolicy=Never --set nacos.db.host=nacosdb-mysql-leader --set nacos.db.username=nacos --set nacos.db.name=nacos --set nacos.db.password='Abcd1234#' $m/nacos -n $ns
 kubectl rollout status statefulset/nacos -n $ns --timeout=20m
 echo "== rabbitmq"
 helm install rabbitmq --set rabbitmq.image.repository=rabbitmq --set rabbitmq.image.tag=3.8 $m/rabbitmq -n $ns
