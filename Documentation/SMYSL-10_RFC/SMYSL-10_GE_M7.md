@@ -3,7 +3,8 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 not run.
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11): it does
+not fit, and a cloud host is pending approval.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1119,6 +1120,138 @@ published API changes (§8).
   6. the scored run.
 
   D-T12 is closed by A12, the reading of G-6, whichever way it goes.
+
+### A11. M7-P5a, the deployment, measured (2026-11-28)
+
+M7-P5a ran as A10-5 placed it: Train-Ticket v1.0.0 on `kind`, on this machine (24 GB, 18 cores),
+inside an OrbStack VM of 20 GiB (19.57 GiB seen by the node). Nothing was spent.
+
+**A10-6's first exit fails.** Every pod is Ready, and the hour of load runs without error, but
+the VM's spare memory falls to 269 MiB, against the 2 GB required. That is before the metrics,
+tracing and Chaos Mesh stack that A10-5 also names, none of which is deployed yet. As A10-5
+says, M7-P5a stops for a decision, and A11-6 prices a cloud host. Of the other exits, only the
+reached services (exit 4) were measured.
+
+- **A11-1. Numbering.** This report takes A11. The freeze after the pilot, which A10 calls A11,
+  becomes A12, and the reading of G-6, which A10 calls A12, becomes A13. A10 is otherwise
+  unchanged.
+- **A11-2. What was deployed, and how it departs from the stock release.** Each departure was
+  needed for pods to become Ready on an arm64 host with 20 GiB. No application code changes.
+  - **The cluster.** One `kind` control-plane node inside OrbStack, with its own kubeconfig.
+    OrbStack's own Kubernetes is paused for the run, and restored afterwards.
+  - **containerd.** A systemd drop-in sets `LimitNOFILE=1048576`. With `infinity`, MySQL sized
+    its tables to the limit and was OOM-killed.
+  - **MySQL, both releases.**
+    - **Replicas:** 1, not 3.
+    - **Configuration:** a bounded `node.cnf` (buffer pool 256M, `performance_schema=OFF`,
+      `open_files_limit` 65535).
+    - **Bind:** `bind-address=0.0.0.0`, because xenon's login over `::1` failed.
+    - **Semi-sync:** off, since a single replica has no peer to wait for.
+  - **Nacos.**
+    - **Mode:** 1 replica, standalone. The chart's global mode stays `cluster`, so that its
+      services are still created.
+    - **Peers:** `NACOS_ADDRS` lists `nacos-0` only.
+    - **Database:** `SPRING_DATASOURCE_PLATFORM=mysql`.
+    - **Heap:** −Xms256m, −Xmx512m, −Xmn128m.
+
+    The chart hardcodes 3 replicas, so all four needed patches to it.
+  - **RabbitMQ.** The chart's image exits under Rosetta; `rabbitmq:3.8` replaces it.
+  - **A missing secret.** v1.0.0's scripts never create `ts-wait-order-service`'s secret. It is
+    created with the other services' values, under the key `WAIT_ORDER_MYSQL_PASSWORD`.
+  - **JVMs.** All 45 containers get `JAVA_TOOL_OPTIONS="-Xmx256m -XX:+UseSerialGC
+    -XX:MaxMetaspaceSize=128m -Xss512k"`. This is the heap cap A10-5 allows.
+  - **Images.**
+    - **Java services:** the 41 Java images are rebuilt onto `eclipse-temurin:8-jre`, for
+      arm64, with the same `/app`, ENV, EXPOSE, ENTRYPOINT and CMD. Under Rosetta, the stock
+      8u111 JVMs used about 530 MB each.
+    - **The UI:** `ts-ui-dashboard` is rebuilt onto arm64 OpenResty, with the same html and
+      nginx configuration, because LuaJIT fails under Rosetta.
+    - **Under Rosetta:** four non-Java images run as stock and emulated (avatar, news,
+      ticket-office, voucher), and so does Nacos's.
+  - **The load generator.** FDSE's `train-ticket-auto-query` at `9d5bc2d`, with two patches:
+    - the key `startingPlace` becomes `startPlace`, which v1.0.0 expects;
+    - dates are taken in Asia/Shanghai, the services' clock.
+
+    Five users run random flows (preserve, pay, collect, execute, cancel, consign, rebook),
+    with think times of 0.5 to 2 s and a fresh login every 10 minutes.
+  - **Tracing.** Undecided. v1.0.0 ships SkyWalking agents, A10-5 names Jaeger, and OTel is a
+    third choice. Whichever is chosen, A12 records it.
+
+  From a clean namespace, all 50 pods are Ready in 124 s.
+- **A11-3. The hour** (13:35:55 to 14:36:28 MST).
+  - **Requests.** 26,431 in 3,600 s, or 7.3 per second, steady at 4,244 to 4,503 per 10 minutes.
+  - **Status.** 26,430 returned 200. The other, a rebook call in the first 10 minutes, timed out
+    at 30 s.
+  - **Latency.** p50 12 ms, p90 73 ms, p99 165 ms.
+  - **Restarts.** None: the same 50 pods at the start and at the end.
+  - **Memory.** The node's use rose from 16.94 GiB to 18.13 GiB. The VM's available memory fell
+    as the heaps filled to their caps, and flattened after about 40 minutes:
+
+    | Minutes in | 0 | 10 | 20 | 30 | 40 | 50 | 60 |
+    |---|---|---|---|---|---|---|---|
+    | Available MiB (about) | 1455 | 1000 | 800 | 560 | 470 | 400 | 460 |
+
+    The minimum was 269 MiB, and the median 511 MiB.
+  - **Where the memory goes.** The namespace's working set is 17.7 GiB:
+    - a Java service uses 255 to 445 MiB;
+    - Nacos uses 1,629 MiB, three times its −Xmx, as an emulated amd64 JVM;
+    - the two MySQL releases use 254 MiB together.
+- **A11-4. The services the load reaches (A10-6, exit 4).** Reach is judged by each container's
+  CPU over the hour, from `crictl` at the start and the end.
+  - **The idle floor.** A Java service with no traffic spends about 14.5 s; the admin services
+    sit at 14.3 to 14.8 s. A service counts as reached at 20 s or more.
+  - **Reached:** 29 Java services. The busiest are order (104 s), gateway (103 s) and
+    order-other (80 s). Then come seat, travel, travel2, basic, inside-payment, food, route,
+    station, train, price, preserve, preserve-other, security, consign, consign-price, config,
+    cancel, contacts, assurance, user, rebook, payment, train-food, station-food, execute and
+    delivery, at 24 to 53 s each. The UI dashboard is reached too, as the entry proxy.
+  - **Barely reached:** auth (18.6 s) and verification-code (15.5 s), which serve only the 30
+    logins.
+  - **At the idle floor:**
+    - the five admin services, travel-plan, route-plan, notification, wait-order and
+      food-delivery;
+    - the four non-Java services, under 6 s each.
+  - **Infrastructure.** Nacos is the largest single consumer (134 s). The two MySQL releases
+    use 88 s (tsdb) and 42 s (nacosdb), and RabbitMQ uses 22 s.
+
+  A10-8's pool of root services is the 29 reached Java services. A case on an idle service
+  would leave no signal to find.
+- **A11-5. Not yet reached.**
+  - **Exit 2:** no fault trials have run, and Chaos Mesh is not installed.
+  - **The capture stack:** Prometheus with cAdvisor and the tracer are not installed. Their
+    memory is not measured; about 1 to 1.5 GB is expected.
+  - **Exit 3:** the leakage check has not run.
+  - **Exit 4:** capture time and size per case are not measured.
+- **A11-6. The decision.** With the capture stack added, A10-6's 2 GB cannot hold on this host
+  unless about 3.5 GB more is freed, beyond what the stack itself needs.
+  1. **Tighten locally.** Each step below is a new departure and an amendment, and the margin
+     stays thin.
+     - **Heaps:** cap them at −Xmx160m. That saves about 80 to 100 MiB per JVM, about 4 GB in
+       all, but risks out-of-memory errors under load: faults that nobody injected.
+     - **Nacos:** cap its heap and native memory, or rebuild its image for arm64. That saves
+       about 1 GB.
+     - **Idle services:** remove the 14 at the idle floor, saving about 3.3 GB. That changes the
+       topology away from stock, and the agent sees a smaller system than Train-Ticket.
+  2. **A cloud amd64 host,** with the same `kind` setup. The stock images run as released, so
+     the rebase, the dashboard rebuild and Rosetta all fall away, and the heap cap and the Nacos
+     and MySQL trims can go too. It needs about 60 h:
+     - P5a again, about 6 h;
+     - the pilot, about 6 h;
+     - the scored capture, A10-13's 38 h;
+     - slack.
+
+     | Host | vCPU / RAM | On demand | About 60 h |
+     |---|---|---|---|
+     | AWS m7i.4xlarge (us-east-1) | 16 / 64 GB | about $0.81/h | about $49, plus about $5 of disk |
+     | Hetzner CCX43 | 16 / 64 GB | about $0.45 to $0.51/h | about $30 |
+
+     These prices are from third-party aggregators, read on 2026-11-28, and are checked before
+     approval. 64 GB holds the stock deployment (3 MySQL replicas, 3 Nacos) and the capture
+     stack. A 32 GB host would hold the trimmed set at about half the price.
+
+  Option 2 is recommended: it fixes the margin and removes most of A11-2's departures. The
+  deployment scripts carry over unchanged, apart from the image rebase step, which is dropped.
+  A10-14's third approval (this report, and the cloud host) is pending.
 
 ## 12. R1 (2026-11-25)
 

@@ -140,6 +140,13 @@ close. None of it moved in 1.21.
   distractors whose changes are all benign. G-6 asks whether (b) names the causal change more
   often than (a). G-13 makes sure it does not get there by blaming every change. M7-P5a deploys
   locally on `kind` first.
+- **GE-M7's testbed, deployed locally and measured (RFC SMYSL-10 A11).** Train-Ticket v1.0.0
+  runs on `kind`, with all 50 pods Ready, but only after a set of listed departures: an arm64
+  JVM rebase, one replica each of MySQL and Nacos, and capped heaps. An hour of five users'
+  flows gave 26,431 requests, all but one returned 200, with no restarts, and reached 29 Java
+  services. The VM's spare memory fell to 269 MiB, against the 2 GB the exit asks for, before
+  any monitoring is installed. M7-P5a therefore stops for a decision; a cloud amd64 host of
+  about 60 h is priced at $30 to $55.
 
 ## 1.21.0 — 2026-11-25
 
