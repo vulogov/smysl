@@ -3,8 +3,9 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A13): with
-the JVMs' malloc arenas limited it fits, and a longer soak with the capture stack is next.
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A14): with
+the JVMs' malloc arenas limited it fits, but over a 4-hour soak Jaeger's trace store does not
+(A14), and a rerun with a smaller cap is next.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1400,6 +1401,88 @@ The capture stack is still not installed, so the exit is read again once it is (
     `case.json` and is never visible to the agent.
   - **Still to do.** Exits 2 and 3 (the fault trials, and the leakage check), and the capture
     time and size from exit 4, have not been reached. Chaos Mesh is not installed.
+
+### A14. M7-P5a, the 4-hour soak with the capture stack (2026-11-29)
+
+This is the soak that A13-6 names as the next step. It runs A13-4's adopted setup with the
+capture stack installed, under A11-3's load, from 13:08:21 to 17:08:50 MST on 2026-11-29. The
+cluster and images are A13's.
+
+**A10-6's first exit fails again, on the trace store.** Spare memory fell below 2 GB after 27
+minutes and bottomed at 156 MiB. At 233.7 minutes the kernel ran out of memory and killed
+Jaeger. Train-Ticket itself served every request: 104,157 returned 200, and no tt pod
+restarted. Jaeger held 2.4–2.5 GB of the node by itself. A15 reruns the soak with its cap at
+10,000 traces (A14-6).
+
+- **A14-1. Numbering.** This report takes A14, and the rerun takes A15. The freeze after the
+  pilot, which A13-1 made A14, becomes A16, and the reading of G-6 becomes A17.
+- **A14-2. The capture stack, and its departures from A10-5.**
+  - **No built-in tracing.** A10-5 assumes Train-Ticket's built-in Jaeger tracing, but v1.0.0 has
+    none. Its jars carry actuator and micrometer-core only, and its tracing path is a SkyWalking
+    agent. The repository's `k8s-with-jaeger` is an older release, built on MongoDB. So the
+    tracer is the OpenTelemetry Java agent 2.10.0. An init container copies it from
+    `autoinstrumentation-java:2.10.0`, and it is added to `JAVA_TOOL_OPTIONS` in the 41 Java
+    services that have the image built on A12-2's base. It samples every request, and sends
+    OTLP over HTTP. Its metrics and logs exporters are off.
+  - **The store.** Jaeger `all-in-one:1.62.0` in namespace `obs`, in memory with
+    `--memory.max-traces=30000`, and no memory limit.
+  - **Metrics.** Prometheus `v2.55.1` scrapes the kubelet's cAdvisor through the apiserver proxy
+    every 15 s, keeps namespace `tt` only, and retains 6 h.
+  - **A startup race.** Adding the agent by patching running deployments restarts every pod while
+    the first replicas are still seeding their tables. ts-consign-price-service then seeded twice,
+    and every later `PUT /consigns` returned 500 with a `NonUniqueResultException`. So
+    `tt-deploy.sh` now creates the deployments at 0 replicas, adds the agent, and scales them to
+    1 in batches of 8, 45 s apart. That bring-up was clean: all pods Ready with 0 restarts, 45 of
+    45 trial requests returned 200, Jaeger listed 41 services, and Prometheus held 154 series.
+- **A14-3. Results**, beside A13's adopted hour (iii).
+
+  | | A13 (iii), 1 h | A14, 4 h |
+  |---|---|---|
+  | Requests | 26,548 | 104,157 (25,404–26,460 an hour) |
+  | Non-200 / tt restarts | 0 / 0 | 0 / 0 |
+  | Latency p50 / p90 / p99 (ms), whole run | 12 / 72 / 161 | 21 / 96 / 290 |
+  | Latency p99 (ms), hour 1 / 2 / 3 / 4 | 161 / – / – / – | 218 / 191 / 276 / 540 |
+  | CPU of the namespace (s an hour) | 1,701 | 1,876 |
+  | Available MiB, idle before load | 7,511 | 4,764 |
+  | **Available MiB, minimum** | **5,769** | **156** |
+  | The namespace's working set at the end (GiB) | 11.9 | 15.2 |
+  | A reached Java service (MiB) | 230–330 | 315–446 |
+  | Jaeger / Prometheus (MiB) | – | 2,494 / 70–102 |
+
+  The median of spare memory over each half-hour, in MiB, was 2,754, 1,106, 511, 403, 336, 300,
+  297 and 277. The last half-hour's figure is from before Jaeger was killed, after which spare
+  memory rose to 2,632.
+- **A14-4. Where the memory went.** These are working sets from `crictl stats`, every 30 minutes.
+  - **Jaeger: 2.5 GB, filling for about an hour.** It held 31, then 1,329, then 2,399 MiB over
+    the first hour, then stopped growing: 2,412 at 90 minutes and 2,494 from 150 minutes on.
+    That is consistent with reaching its 30,000-trace cap, about 83 KB a trace, but the count
+    was not read before the kill. It is a best-effort pod, so the kernel's OOM killer chose it
+    first (`oom_score_adj` 1000) when the node ran out. The kill took the traces with it.
+  - **The agent: about 80 MiB a JVM.** At idle, the stack and the agent together cost about
+    2.7 GB of spare memory over A13 (iii). With Jaeger and Prometheus at about 0.1 GB then, the
+    agent accounts for about 2.6 GB over 41 JVMs, or 60–80 MiB each. Under load, a reached Java
+    service sits about 100 MiB higher than in (iii). CPU rose by 10 %.
+  - **Train-Ticket's slow rise.** The namespace grew 1,450 MiB over the first hour, then 334,
+    173 and 153 MiB in hours 2, 3 and 4. It is slowing but has not stopped. ts-order-service is
+    the largest single riser, from 372 to 446 MiB after the first hour, and MySQL grew from 173
+    to 191 MiB.
+- **A14-5. Latency.** p99 doubled between hours 2 and 4, and p50 rose from 13 to 28 ms. This
+  run cannot say why. Two causes fit: the page cache, squeezed below 400 MiB of free memory
+  from the second hour; and the tables, which grow with every order the load books. The rerun
+  separates them. If p99 still climbs with more spare memory, the cause is the tables.
+- **A14-6. What follows.**
+  - **A15: Jaeger capped at 10,000 traces.** At about 83 KB a trace, that caps Jaeger near
+    0.85 GB, about 1.65 GB less than here. The rerun repeats this soak with that cap and
+    nothing else changed.
+  - **The margin is thin.** Adding 1.65 GB to this run's 156 MiB gives about 1.8 GB at the end
+    of 4 h, still under A10-6's 2 GB. A15 measures it rather than assuming it.
+  - **The trace store is a capture-time concern.** A10-13 captures each case in a short window
+    after a fault. The traces it needs are the window's own, not 4 hours of history, so a smaller
+    cap loses nothing the cases use.
+  - **The guard.** A13-6's guard redeploys when spare memory is below 3 GB. In this run it would
+    have fired after 11 minutes. It stays as written, and A15 shows how often it would
+    fire.
+  - **Still to do.** Exits 2 to 4 are as in A13-6.
 
 ## 12. R1 (2026-11-25)
 

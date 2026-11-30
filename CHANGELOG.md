@@ -161,6 +161,12 @@ close. None of it moved in 1.21.
   adopted: C1-only compilation saves another 2.6 GB but slows the services, and a 32 MB code
   cache leaves the C2 compiler recompiling all hour. Memory still falls slowly at the end of
   the hour, so a longer soak with the capture stack installed is next.
+- **GE-M7's testbed, soaked for 4 hours with the capture stack (RFC SMYSL-10 A14).** Tracing
+  is the OpenTelemetry Java agent in 41 services, since v1.0.0 has no built-in tracing, and the
+  traces go to Jaeger in memory. Train-Ticket served all 104,157 requests with no restarts. But
+  Jaeger's store filled to 2.5 GB at its 30,000-trace cap, spare memory bottomed at 156 MiB, and
+  the kernel killed Jaeger at 3 h 54 min, so the exit fails again. p99 latency rose from 218 to
+  540 ms over the run. A rerun with the cap at 10,000 traces is next.
 
 ## 1.21.0 — 2026-11-25
 
