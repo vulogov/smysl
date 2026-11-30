@@ -3,9 +3,9 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A15): it fits
-for about 50 minutes after each deployment, but not over a 4-hour soak with the capture stack
-(A14, A15), and it stops for a decision (A15-6).
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A16): with
+the capture stack trimmed and a fresh deployment for every case, its first exit holds (A16);
+the fault trials are next.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1556,6 +1556,79 @@ stops for a decision (A15-6).
   from Jaeger at the end of a case. The capture script exports traces every 5 minutes. A smaller
   cap shortens that interval.
 - **A15-8. Still to do.** Exits 2 to 4 are as in A13-6.
+
+### A16. M7-P5a, option 2: a deployment per case, with the capture trimmed (2026-11-29)
+
+This takes A15-6's option 2. Each case gets its own deployment, as in option 1, and the capture
+stack is trimmed in two ways: the agent's instrumentations, and Jaeger's cap. One hour under
+A11-3's load stands for the life of one deployment. It ran from 21:54:12 to 22:54:42 MST on
+2026-11-29, from a clean namespace, on A15's cluster and images.
+
+**A10-6's first exit holds, with the capture stack installed.** All pods were Ready, and over
+the hour spare memory never fell below 2,926 MiB, against the 2 GB required. Every request
+returned 200 and nothing restarted. The exit holds for a deployment's first hour. A14 and A15
+show that it does not hold over four, which is why every case gets a fresh one (A16-5).
+
+- **A16-1. Numbering.** This report takes A16. The freeze after the pilot, which A14-1 made A16,
+  becomes A17, and the reading of G-6 becomes A18.
+- **A16-2. The two trims.** Everything else is as in A15.
+  - **The agent's instrumentations.** In A15, the spans came from nine instrumentations. Two of
+    them, Hibernate and Spring Data, made only internal spans that sit above the JDBC client
+    spans, and were 38 % of all spans. Now the agent has
+    `OTEL_INSTRUMENTATION_COMMON_DEFAULT_ENABLED=false`, and turns back on only tomcat, servlet,
+    spring-webmvc, spring-web, apache-httpclient, http-url-connection, netty, reactor,
+    reactor-netty, spring-webflux, spring-cloud-gateway, jdbc, rabbitmq, spring-rabbit and
+    executors. That is what carries a request between services, to MySQL and through RabbitMQ,
+    and what carries its context across threads.
+  - **Jaeger's cap: 5,000 traces.**
+- **A16-3. What the traces still hold.** These are 56 traces from the bring-up's trial, against
+  300 of A15's.
+  - **Spans per trace:** 18.4, against 24.4. The kinds still present are JDBC, Tomcat, the HTTP
+    client, netty at the gateway, and RabbitMQ.
+  - **Still whole.** No trace has more than one root, and each reaches 4.7 services on average
+    and as many as 18. So the context still passes between services.
+  - **Seven fewer services listed.** Jaeger lists 34 of the 41. The 7 missing are the five
+    admin services, ts-route-plan and ts-travel-plan. The load never reaches them, and they had
+    appeared before only through spans from startup and from scheduled tasks. None is in A10-8's
+    pool of 29.
+- **A16-4. Results**, beside the first hour of A14 and A15.
+
+  | First hour | A14, 30,000 | A15, 10,000 | A16, 5,000 and trimmed |
+  |---|---|---|---|
+  | Requests | 26,150 | 26,113 | 26,309 |
+  | Non-200 / restarts | 0 / 0 | 0 / 0 | 0 / 0 |
+  | Latency p50 / p90 / p99 (ms) | 13 / 88 / 218 | 14 / 94 / 215 | 13 / 88 / 203 |
+  | Available MiB, idle before load | 4,764 | 4,807 | 5,420 |
+  | **Available MiB, minimum** | **530** | **1,939** | **2,926** |
+  | First below 3 GB / 2 GB (min) | 10 / 27 | 12 / 54 | 49 / never |
+  | Fall, MiB/min, over minutes 0–20 / 20–40 / 40–60 | 85.8 / 53.6 / 42.0 | 84.2 / 15.0 / 7.2 | 67.0 / 14.2 / 6.0 |
+  | Jaeger at 60 min (MiB) | 2,399 | 984 | 516 |
+  | The namespace's working set at 60 min (GiB) | 14.5 | 14.5 | 14.0 |
+  | A reached Java service (MiB) | 204–379 | 204–416 | 203–386 |
+
+  The namespace used 2,056 s of CPU over the hour.
+- **A16-5. What each trim gave.** Spare memory's minimum rose by 987 MiB over A15's first hour.
+  - **The agent: about 0.5–0.6 GB,** or 13 to 15 MiB a JVM. Idle spare memory rose by 613 MiB,
+    and the namespace was 513 MiB smaller at 60 minutes.
+  - **Jaeger: about 0.47 GB.** It held 516 MiB, full by 30 minutes, against 984. At about 15
+    spans a trace, the store reached back about 11 minutes: 396 traces in the minute ending 10
+    minutes back, 139 in the next, and none beyond.
+- **A16-6. What the stage adopts.**
+  - **A fresh deployment per case.** The capture script runs `tt-reset.sh` and the traced
+    bring-up before every case, then waits for every pod to be Ready. With the batches of 8 that
+    is about 6 minutes, or about 9 h over A10-13's 90 cases, which puts A10-13's 38 h at about
+    47 h. It also resets the tables, so every case starts at the same latency (A15-5).
+  - **The margin, at a case's end.** A case ends about 55 minutes after its bring-up (A15-6).
+    Here spare memory was about 2.95 GB at 55 minutes, about 0.95 GB above A10-6's 2 GB.
+  - **A13-6's guard, in its place.** The guard redeployed below 3 GB, and a redeploy now comes
+    before every case anyway. What remains is a record: each case's `case.json` logs its spare
+    memory at the start and its minimum, outside the agent's reach. A case whose minimum falls
+    below 2 GB is captured again.
+  - **Traces exported every 5 minutes** (A15-7). The store holds about 11 minutes, which is
+    still less than a case's 30 minutes of changes before its fault.
+- **A16-7. Still to do.** Exits 2 and 3 (the fault trials, and the leakage check), and the
+  capture time and size from exit 4. Chaos Mesh is not installed. Its controller, and the
+  capture script's exports, take memory that this hour did not include.
 
 ## 12. R1 (2026-11-25)
 

@@ -174,6 +174,13 @@ close. None of it moved in 1.21.
   latency still doubled in the fourth hour with memory to spare, so the cause is the growing
   tables, not the page cache. The stage stops for a decision: redeploy before every case, free
   memory as well, or move to a cloud host.
+- **GE-M7's testbed: its first exit holds, with a deployment per case (RFC SMYSL-10 A16).** The
+  tracer now runs only the instrumentations that carry requests between services, to MySQL and
+  through RabbitMQ. Hibernate's and Spring Data's internal spans, 38 % of the total, are off,
+  and traces still join up across services. Jaeger is capped at 5,000 traces, about 11 minutes.
+  Over one hour of load, spare memory stayed above 2,926 MiB, against the 2 GB required, with
+  every request returning 200. Each case gets a fresh deployment, which adds about 9 h to the
+  scored capture. The fault trials are next.
 
 ## 1.21.0 — 2026-11-25
 
