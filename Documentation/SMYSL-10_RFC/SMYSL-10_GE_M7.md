@@ -3,9 +3,9 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A14): with
-the JVMs' malloc arenas limited it fits, but over a 4-hour soak Jaeger's trace store does not
-(A14), and a rerun with a smaller cap is next.
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A15): it fits
+for about 50 minutes after each deployment, but not over a 4-hour soak with the capture stack
+(A14, A15), and it stops for a decision (A15-6).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1483,6 +1483,79 @@ restarted. Jaeger held 2.4–2.5 GB of the node by itself. A15 reruns the soak w
     have fired after 11 minutes. It stays as written, and A15 shows how often it would
     fire.
   - **Still to do.** Exits 2 to 4 are as in A13-6.
+
+### A15. M7-P5a, the soak again with Jaeger capped at 10,000 traces (2026-11-29)
+
+This is the rerun that A14-6 names. It is A14's soak with one change, Jaeger's
+`--memory.max-traces=10000`. It ran from 17:20:44 to 21:21:02 MST on 2026-11-29, from a clean
+namespace, on A14's cluster and images.
+
+**A10-6's first exit fails a fourth time, narrowly.** Nothing was killed, and Train-Ticket
+served every request. Spare memory fell below 2 GB at 54 minutes, and its minimum, 1,198 MiB,
+was the last sample. It was still falling at about 2 MiB a minute. As A10-5 requires, M7-P5a
+stops for a decision (A15-6).
+
+- **A15-1. Numbering.** This report takes A15, as A14-1 set. The freeze after the pilot stays
+  A16, and the reading of G-6 stays A17.
+- **A15-2. The bring-up.** As in A14-2: all pods were Ready 64 s after the scale-up, with 0
+  restarts. 52 of 52 trial requests returned 200, Jaeger listed 41 services, and Prometheus held
+  154 series. Idle spare memory was 4,807 MiB, against A14's 4,764.
+- **A15-3. Results**, beside A14.
+
+  | | A14, 30,000 traces | A15, 10,000 traces |
+  |---|---|---|
+  | Requests in 4 h | 104,157 | 104,475 |
+  | Non-200 / restarts, tt and obs | 0 / 0 and 1 (Jaeger, OOM) | 0 / 0 and 0 |
+  | Latency p50 / p90 / p99 (ms), whole run | 21 / 96 / 290 | 20 / 93 / 248 |
+  | Latency p99 (ms), hour 1 / 2 / 3 / 4 | 218 / 191 / 276 / 540 | 215 / 185 / 214 / 460 |
+  | CPU of the namespace (s an hour) | 1,876 | 1,821 |
+  | First below 3 GB / 2 GB (min) | 11 / 27 | 12 / 54 |
+  | **Available MiB, minimum** | **156** | **1,198** |
+  | Fall over the last hour (MiB/min) | – (the kill) | 2.1 |
+  | Jaeger, held (MiB) | 2,494 | 1,001 |
+  | The namespace's working set at the end (GiB) | 15.2 | 15.2 |
+
+  The median of spare memory over each half-hour, in MiB, was 2,808, 2,055, 1,849, 1,618,
+  1,477, 1,385, 1,308 and 1,241.
+- **A15-4. Where the memory went.**
+  - **Jaeger: 1.0 GB, full by 30 minutes.** It held 953 MiB at 30 minutes and 983 to 1,005 MiB
+    from then to the end. This saved 1.5 GB against A14, not A14-6's 1.65. Taking both runs
+    together, Jaeger costs about 75 KB a trace on a base of about 250 MiB. A14-6's 83 KB a trace
+    assumed no base.
+  - **What Jaeger holds.** About 430 traces a minute arrive, one for each request through the
+    gateway, at 23 to 27 spans each. Probed a minute at a time from the end of the load back,
+    the store reached back 18.5 minutes: 409 traces in the minute ending 18 minutes back, 70 in
+    the next, and none beyond.
+  - **Train-Ticket: the same curve as A14.** The namespace grew 1,371 MiB in the first hour, then
+    369, 176 and 128 MiB. It ended at 15,555 MiB, against A14's 15,545. Its growth repeats from
+    run to run and does not depend on the trace store.
+  - **The margin.** The minimum rose by 1.04 GB, less than Jaeger's 1.5 GB saving. In A14, the
+    page cache was squeezed below 400 MiB of free memory from the second hour, so A14's minimum
+    understated the memory in use.
+- **A15-5. Latency: the tables, not the page cache.** A14-5 left two causes open. Here, the
+  fourth hour had 1.2 to 1.3 GB free, against A14's 280 MiB, and p99 still doubled, from 214 to
+  460 ms. p50 rose from 14 to 28 ms, as before. The page cache did not cause it. The likelier
+  cause is the tables, which grow with every order the load books. ts-order-service and MySQL
+  are again the namespace's top two in CPU. So a case's latency depends on how long the
+  deployment has run before it, and a redeploy resets it.
+- **A15-6. The decision M7-P5a stops for.** Spare memory stays above 2 GB for about the first
+  50 minutes after a deployment, and then falls about 125 MiB an hour, so long running fails
+  A10-6's 2 GB. The options:
+  1. **Redeploy before every case.** A13-6's guard, which fires below 3 GB, would fire before
+     nearly every case anyway: in both soaks it fired at 11 to 12 minutes. A case's changes
+     start 30 minutes before its fault (A10-7), and with about 25 minutes for the fault and its
+     window, a case ends about 55 minutes after its redeploy. That is about when spare memory
+     reaches 2 GB, so the margin is nil. It also resets the tables, so every case sees the same
+     latency. It adds about 6 minutes of bring-up per case, or about 9 h over A10-13's 90 cases.
+  2. **Option 1, with memory freed.** Lowering the trace cap to 5,000 (about 9 minutes held)
+     frees about 0.4 GB. Turning off the agent's instrumentations the cases do not use frees
+     part of its 2.6 GB (A14-4); that is not yet measured. Either one gives option 1 a margin.
+  3. **A cloud host,** as A11 priced it, about $30 to $55, with A10-6's exit unchanged.
+- **A15-7. What the capture must do, whichever is chosen.** The store holds 18.5 minutes, which
+  is less than a case's 30 minutes of changes before its fault. So `traces.csv` cannot be read
+  from Jaeger at the end of a case. The capture script exports traces every 5 minutes. A smaller
+  cap shortens that interval.
+- **A15-8. Still to do.** Exits 2 to 4 are as in A13-6.
 
 ## 12. R1 (2026-11-25)
 

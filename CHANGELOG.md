@@ -167,6 +167,13 @@ close. None of it moved in 1.21.
   Jaeger's store filled to 2.5 GB at its 30,000-trace cap, spare memory bottomed at 156 MiB, and
   the kernel killed Jaeger at 3 h 54 min, so the exit fails again. p99 latency rose from 218 to
   540 ms over the run. A rerun with the cap at 10,000 traces is next.
+- **GE-M7's testbed, soaked again with Jaeger capped at 10,000 traces (RFC SMYSL-10 A15).**
+  Nothing was killed, and all 104,475 requests returned 200. Jaeger held 1.0 GB, about 18.5
+  minutes of traces. Spare memory still fell below 2 GB at 54 minutes and ended at 1,198 MiB,
+  falling about 125 MiB an hour, because Train-Ticket grows along the same curve as in A14. p99
+  latency still doubled in the fourth hour with memory to spare, so the cause is the growing
+  tables, not the page cache. The stage stops for a decision: redeploy before every case, free
+  memory as well, or move to a cloud host.
 
 ## 1.21.0 — 2026-11-25
 
