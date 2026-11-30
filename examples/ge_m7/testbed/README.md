@@ -30,6 +30,7 @@ generator's virtualenv. Every download goes through `setup.sh` and the two pull 
 | `obs.yaml` | The capture stack in namespace `obs`: Jaeger in memory, and Prometheus scraping cAdvisor (A14-2) |
 | `tracing.sh` | The OpenTelemetry Java agent, through an init container, in the 41 rebased Java services, with A16-2's instrumentations only |
 | `stack-up.sh` | A clean `tt`, the capture stack, `TRACING=1 tt-deploy.sh`, then Ready, idle memory, a trial, and Jaeger's and Prometheus's counts |
+| `chaos-up.sh`, `chaos-values.yaml` | Chaos Mesh 2.8.8 for A10-7's D cases: one controller and the daemon on kind's containerd, no dashboard or DNS server |
 | `load.py` | Five users running random flows through the UI's gateway, logging each request |
 | `sample.sh`, `hour.sh` | Memory every 30 s, and the one-hour run with snapshots at the start and the end |
 | `soak.sh` | The soak, 4 h by default, with every container's stats every 30 min, into `soak/` (A14 to A16) |
@@ -40,3 +41,4 @@ The order: create the cluster with `kind.yaml`, then run `node-setup.sh`, the pu
 `rebase.sh`, `load-images.sh`, `tt-deploy.sh` and `hour.sh`, and finish with `analyse.py hour`.
 With the capture stack, run `stack-up.sh` in place of `tt-deploy.sh`, then `soak.sh` and
 `analyse.py soak`. `stack-up.sh` pulls Jaeger, Prometheus and the agent's image into the node.
+For the fault cases, run `chaos-up.sh` once; it needs `helm`.
