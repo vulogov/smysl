@@ -63,5 +63,20 @@ for n in names:
 open(p,'w').write(s)
 Q
 echo "rebased images: $(grep -c 'image: m7p5/' deployment/kubernetes-manifests/quickstart-k8s/yamls/deploy.yaml)"
+# With TRACING=1, every deployment is created at 0 replicas, given the tracing agent (tracing.sh),
+# and only then scaled to 1: a rollout while a service seeds its tables starts two copies of it,
+# and both write the seed rows (consign-price's duplicates gave the first traced trial its
+# 500s, A14-2).
+if [ "${TRACING:-0}" = 1 ]; then
+  sed -i.bak 's/^  replicas: 1$/  replicas: 0/' deployment/kubernetes-manifests/quickstart-k8s/yamls/deploy.yaml
+  echo "deployments at 0 replicas: $(grep -c '^  replicas: 0$' deployment/kubernetes-manifests/quickstart-k8s/yamls/deploy.yaml)"
+fi
 kubectl apply -f deployment/kubernetes-manifests/quickstart-k8s/yamls/deploy.yaml -n $ns > /dev/null
+if [ "${TRACING:-0}" = 1 ]; then
+  zsh $W/tracing.sh
+  # In batches of 8, 45 s apart: 41 traced JVMs starting at once time out on MySQL and restart.
+  i=0; for d in $(kubectl -n $ns get deploy -o name); do
+    kubectl -n $ns scale $d --replicas=1 > /dev/null; i=$((i+1)); [ $((i % 8)) = 0 ] && sleep 45
+  done
+fi
 echo "applied $(date)"

@@ -1,9 +1,10 @@
 # GE-M7's testbed: Train-Ticket on `kind` (M7-P5a)
 
 These are the scripts that deployed and measured Train-Ticket v1.0.0 for RFC SMYSL-10's M7-P5a.
-A11 to A13 record what they found. The departures from the stock release are listed in A11-2,
+A11 to A15 record what they found. The departures from the stock release are listed in A11-2,
 and A12-2 and A13-2 list what changed after A11; the scripts here are at A13's adopted
-configuration (A13-4). They target an arm64 host running `kind` inside OrbStack. On an amd64 host, skip `rebase.sh`, and
+configuration (A13-4). A14-2 adds the capture stack, with the OpenTelemetry Java agent as the
+tracer, since v1.0.0 has no built-in tracing, and A15 sets Jaeger's cap at 10,000 traces. They target an arm64 host running `kind` inside OrbStack. On an amd64 host, skip `rebase.sh`, and
 drop the steps in `tt-deploy.sh` that switch images to the rebased ones and cap the heaps.
 
 The scripts find their files beside themselves, so run them from a work directory outside the
@@ -21,11 +22,17 @@ generator's virtualenv. Every download goes through `setup.sh` and the two pull 
 | `rebase.sh`, `nacos.Dockerfile` | Rebuilds the Java images and Nacos onto `eclipse-temurin:8-jre`, and the UI onto arm64 OpenResty; writes `rebased.txt` |
 | `load-images.sh` | The rebuilt images, into the node through an archive |
 | `mysql-values.yaml` | MySQL's bounded `node.cnf` |
-| `tt-deploy.sh`, `tt-reset.sh` | The stock quick start with A11-2's trims, into namespace `tt`, and its teardown |
+| `tt-deploy.sh`, `tt-reset.sh` | The stock quick start with A11-2's trims, into namespace `tt`, and its teardown; with `TRACING=1`, the deployments start at 0 replicas, get the agent, and scale up 8 at a time |
+| `obs.yaml` | The capture stack in namespace `obs`: Jaeger in memory, and Prometheus scraping cAdvisor (A14-2) |
+| `tracing.sh` | The OpenTelemetry Java agent, through an init container, in the 41 rebased Java services |
+| `stack-up.sh` | A clean `tt`, the capture stack, `TRACING=1 tt-deploy.sh`, then Ready, idle memory, a trial, and Jaeger's and Prometheus's counts |
 | `load.py` | Five users running random flows through the UI's gateway, logging each request |
 | `sample.sh`, `hour.sh` | Memory every 30 s, and the one-hour run with snapshots at the start and the end |
-| `analyse.py` | A11-3's and A11-4's numbers, from `hour/` |
+| `soak.sh` | The soak, 4 h by default, with every container's stats every 30 min, into `soak/` (A14, A15) |
+| `analyse.py` | A11-3's and A11-4's numbers, from `hour/` or `soak/` |
 | `patches/` | Nacos's chart for one standalone replica with its limits; the load generator's `startPlace` key |
 
 The order: create the cluster with `kind.yaml`, then run `node-setup.sh`, the pulls,
 `rebase.sh`, `load-images.sh`, `tt-deploy.sh` and `hour.sh`, and finish with `analyse.py hour`.
+With the capture stack, run `stack-up.sh` in place of `tt-deploy.sh`, then `soak.sh` and
+`analyse.py soak`. `stack-up.sh` pulls Jaeger, Prometheus and the agent's image into the node.
