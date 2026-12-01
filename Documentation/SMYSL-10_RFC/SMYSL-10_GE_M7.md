@@ -7,7 +7,8 @@ questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3
 the capture stack trimmed and a fresh deployment for every case, its first exit holds for an
 hour of load (A16); in the fault trials, 6 of 8 fault types are visible to requests, and spare
 memory falls below 2 GB in every case (A17); A18 amends the rule, the rollouts and the capture,
-and the trials run again.
+and in the trials again all 8 fault types are visible to requests, and memory holds A18-4's
+fallback; the readiness probe's signal, and exit 3, are next.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1796,6 +1797,72 @@ that the two sets compare case by case.
 - **A18-6. Time** (amends A10-13). A case takes about 69 minutes, with its bring-up (A17-6), so
   the scored capture is about 103 h. A10-7's 30 minutes of changes before the fault stay as they
   are.
+- **A18-7. The trials again.** The 8 cases of A17-2 ran from 23:25 MST on 2026-11-30 to 07:42 on
+  2026-12-01, one after another, with nothing failed or retried. All 47 deployments had
+  `maxSurge: 0` and `maxUnavailable: 1` from bring-up on. The memory case's limit was 193Mi, 70 %
+  of a working set that was 277 MiB this time.
+
+  **By A18-2's rule, all 8 types are visible, and exit 2 holds.** Seven are visible from the
+  fault's own minute. The eighth, the readiness probe, passes only on a fall in latency that is
+  not the fault's (A18-8).
+
+  | # | Fault | A18: visible in (onset, min) | A17's data, A18-2's rule | Non-200, A17 → A18 | Min. spare MiB, A17 → A18 |
+  |---|---|---|---|---|---|
+  | 0 | CPU limit | p90, workload, errors (0) | p90 (4) | 16 → 256 | 1,935 → 2,006 |
+  | 1 | memory limit | p90, workload, errors (0) | all three (6) | 133 → 347 | 1,951 → 2,136 |
+  | 2 | DB port | p90, workload, errors (0) | not visible | 1 → 383 | 1,316 → 1,819 |
+  | 3 | readiness probe | p90 (8) | not visible | 5 → 115 | 1,564 → 1,458 |
+  | 4 | replicas 0 | p90, workload, errors (0) | all three (0) | 242 → 290 | 1,784 → 1,564 |
+  | 5 | CPU stress | p90 (0) | p90 (0) | 4 → 23 | 1,761 → 1,804 |
+  | 6 | network delay | p90 (0) | p90 (0) | 698 → 793 | 1,517 → 1,431 |
+  | 7 | packet loss | p90 (0) | p90 (0) | 0 → 17 | 1,841 → 1,787 |
+
+  Each case served about 22,400 to 23,400 requests. A18-3's rollouts raised every case's
+  failures, and most in the C cases: each rollout, benign or causal, now leaves its service
+  without a pod for a minute or more.
+- **A18-8. What the rollouts changed at the root.**
+  - **CPU limit and memory limit** now show from the fault's minute, not from minute 4 and 6.
+    The service has no pod while the new one starts. The memory-limited pod was then killed
+    for memory 9 times.
+  - **DB port.** The new pod restarts and never becomes Ready, and there is no old pod to fall
+    back on. The service is gone from the fault on, and 295 requests were answered 503.
+  - **The readiness probe has no effect on requests.** The new pod never becomes Ready, and
+    Kubernetes reports it so. But Train-Ticket's services find each other through Nacos, which
+    the pod joins when it starts, whatever its readiness. So the unready pod went on serving,
+    with its workload in the band throughout and no errors. Its p90 left the band only from
+    minute 8, and downward: from 25–55 ms before the fault, to 12–15 ms for 3 minutes. A freshly started JVM does that after
+    any rollout. The rule, as fixed, counts this type visible. Its own signal is only in `k8s/`,
+    as the pod's readiness, which A10-6's "metrics or traces" does not name (A18-12).
+- **A18-9. The control.** Under A18-2's rule, 7 of the 27 benign changes pass, against 8 of 27
+  on A17's data under the same rule. Every one passes on p90 or errors, at the change's own
+  minute in 5 of the 7. CPU and memory are no longer read, so a second pod alone does not pass.
+- **A18-10. Memory.**
+  - **The 2 GB bar holds in 1 case of 8.** The minima were 1,431 to 2,136 MiB, 1,751 on
+    average, against 1,709 in A17. So by A18-4, the fallback is the bar.
+  - **The fallback holds in all 8.** Nothing in the namespace was killed for memory, other
+    than the root in the memory case by its own fault. Nothing was evicted, and spare memory
+    stayed above 1,431 MiB.
+  - **A17-7 was wrong about the cause.** A18-3 ended the second JVM a rollout ran, yet the
+    average minimum rose only 42 MiB. In 6 of the 8 cases, the minimum came at the case's end,
+    between minutes 43 and 50 of the 50, as in A17. It is the decline over the case that sets
+    the minimum, not the rollouts.
+  - **The gap from A16 is there from the start.** Spare memory at Ready was 4,007 to 4,329 MiB,
+    against 5,420 when A16's hour began. The reset does not touch `obs`. Jaeger had run 33 h by
+    the end, so each case starts with its store full, which A16-4 measured at 516 MiB.
+    Chaos Mesh takes about 70 MiB. The other 0.5 to 0.8 GB is not accounted for.
+- **A18-11. Capture: time and size.**
+  - **Time.** Unchanged: 3,725 to 3,734 s of capture, after a bring-up of 394 to 402 s.
+  - **Size.** 645 to 738 MB a case before compression, and 92 to 108 MB after, 101 MB on
+    average. So 90 cases take about 9.1 GB. gzip shrank `logs.csv` about 10 times, to 38 to
+    47 MB, and `k8s/` about 30 times, to 7 MB. `traces.csv`, at 46 to 54 MB, is now about half
+    of each case, uncompressed.
+- **A18-12. Still to do.**
+  - **The readiness probe.** Keep it, as the rule says, or drop it, as its signal at the root
+    is not its own (A18-8). Keeping it also asks whether `k8s/` is "captured metrics" in
+    A10-6's sense. Either way, the dropping is decided before the pilot.
+  - **Exit 3,** the leakage check on these 8 cases. The harness must first read `TT-M7/`,
+    `k8s/`, and the compressed files.
+  - Then the pilot.
 
 ## 12. R1 (2026-11-25)
 

@@ -189,6 +189,14 @@ close. None of it moved in 1.21.
   broken readiness probe are not, because the old pod keeps serving. Spare memory fell below
   2 GB in every case, to 1,316 MiB at the lowest. A case takes about 69 minutes and 753 MB,
   about 103 h and 68 GB for 90 cases. The stage stops for a decision.
+- **GE-M7's testbed: the fault trials again, amended (RFC SMYSL-10 A18).** Visibility is now
+  judged on latency, throughput and errors only. Every rollout stops the old pod first, so a
+  fault that keeps the new pod from serving takes the service down. In the 8 trials again, all
+  8 fault types are visible, 7 from the fault's own minute. The readiness probe has no effect
+  on requests, because Nacos routes to pods whatever their readiness, so it is kept or dropped
+  before the pilot. Spare memory still fell below 2 GB in 7 of 8 cases, but nothing was killed
+  or evicted, so the bar becomes that, with at least 1 GB spare. gzip shrinks a case from about
+  700 MB to 101 MB, about 9.1 GB for 90 cases.
 
 ## 1.21.0 — 2026-11-25
 
