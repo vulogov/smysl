@@ -181,6 +181,14 @@ close. None of it moved in 1.21.
   Over one hour of load, spare memory stayed above 2,926 MiB, against the 2 GB required, with
   every request returning 200. Each case gets a fresh deployment, which adds about 9 h to the
   scored capture. The fault trials are next.
+- **GE-M7's testbed: one fault trial for each type (RFC SMYSL-10 A17).** All 8 fault types were
+  injected once, on unscored cases, with Chaos Mesh for the CPU stress, network delay and packet
+  loss. By the rule fixed beforehand, all 8 are visible at their root service. But 24 of the 27
+  benign changes pass the same rule, because CPU and memory rise whenever a second pod runs.
+  Judged by latency, throughput and errors, 6 types are visible. The wrong DB port and the
+  broken readiness probe are not, because the old pod keeps serving. Spare memory fell below
+  2 GB in every case, to 1,316 MiB at the lowest. A case takes about 69 minutes and 753 MB,
+  about 103 h and 68 GB for 90 cases. The stage stops for a decision.
 
 ## 1.21.0 — 2026-11-25
 

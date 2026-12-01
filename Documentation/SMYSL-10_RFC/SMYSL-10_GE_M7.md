@@ -3,9 +3,10 @@
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
 questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
-(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A16): with
-the capture stack trimmed and a fresh deployment for every case, its first exit holds (A16);
-the fault trials are next.
+(§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A17): with
+the capture stack trimmed and a fresh deployment for every case, its first exit holds for an
+hour of load (A16); in the fault trials, 6 of 8 fault types are visible to requests, and spare
+memory falls below 2 GB in every case, so the stage stops for a decision (A17).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1629,6 +1630,137 @@ show that it does not hold over four, which is why every case gets a fresh one (
 - **A16-7. Still to do.** Exits 2 and 3 (the fault trials, and the leakage check), and the
   capture time and size from exit 4. Chaos Mesh is not installed. Its controller, and the
   capture script's exports, take memory that this hour did not include.
+
+### A17. M7-P5a, exit 2: one trial case for each fault type (2026-11-30)
+
+This runs A10-6's second exit. Each of A10-7's 8 fault types was injected once, on a trial case
+that is not scored, with a fresh deployment for each case (A16-6), on A16's cluster and images
+with Chaos Mesh 2.8.8 added. The cases ran one after another from 09:19 to 17:16 MST on
+2026-11-30, and the memory-limit case again from 17:16 to 18:18.
+
+**By the rule stated before the trials, all 8 types are visible. But the rule does not tell a
+fault from a benign change.** A benign rollout passes it too, on CPU and memory. Judged on
+what a request sees, 6 types are visible and 2 are not: the wrong DB port and the broken
+readiness probe stop only the new pod, while the old one goes on serving. Spare memory also fell
+below 2 GB in every case. M7-P5a stops for a decision (A17-8).
+
+- **A17-1. Numbering.** This report takes A17. The freeze after the pilot, which A16-1 made A17,
+  becomes A18, and the reading of G-6 becomes A19.
+- **A17-2. The trial cases.** Drawn as A10-8 draws, from the 29 reached services, seeded with
+  20261130 so that no trial case is a scored one. A case runs the bring-up, 5 minutes of A11-3's
+  load as warm-up, 30 minutes of changes from `t0`, then the fault, then 20 minutes.
+
+  | # | Kind | Fault | Root service | What was applied | Benign changes |
+  |---|---|---|---|---|---|
+  | 0 | C | CPU limit | ts-travel-service | limit 100m | 4 |
+  | 1 | C | memory limit | ts-rebook-service | request and limit 260Mi, 70 % of its 372 MiB working set | 2 |
+  | 2 | C | DB port | ts-food-service | `FOOD_MYSQL_PORT=3307` | 2 |
+  | 3 | C | readiness probe | ts-execute-service | the probe's TCP port, plus 1 | 4 |
+  | 4 | C | replicas 0 | ts-preserve-other-service | replicas 0 | 4 |
+  | 5 | D | CPU stress | ts-cancel-service | 2 workers at 100 %, 10 min | 3 |
+  | 6 | D | network delay | ts-contacts-service | 200 ms, 10 min | 5 |
+  | 7 | D | packet loss | ts-station-food-service | 30 %, 10 min | 3 |
+
+  The benign changes are A10-7's four kinds on services other than the root, 27 in all: 11
+  unused environment variables, 9 CPU requests raised from 100m to 200m, 4 scale-ups to 2
+  replicas, and 3 pull-policy changes. In a C case the fault is the last change, at 30 minutes.
+- **A17-3. Where the trials depart from A10-7.** Each departure follows from how Train-Ticket is
+  built.
+  - **The readiness probe has no path.** Every Java service's probe is a TCP check on its port.
+    The fault moves the probe to the next port.
+  - **The downstream fault is the database's port.** Services find each other through Nacos,
+    by name, and never read the `*_SERVICE_HOST` and `*_PORT` variables. The one address a
+    service reads from its environment is MySQL's, from its secret, so the fault sets that port
+    wrong.
+  - **The memory fault lowers the request too.** Kubernetes refuses a limit below the request,
+    300Mi for most services. The first try of case 1 was refused this way and is not counted.
+  - **The pull policy goes to `Never`.** The images exist only on the node, so `Always` would
+    fail to pull.
+- **A17-4. The rule, and what it found.** The rule was fixed before any trial ran. For each case,
+  B is the 10 minutes before the fault and F the 20 minutes from it. The root's series, as
+  1-minute means, are CPU, memory, p90 latency, workload (spans a second) and error rate. A series
+  is visible when 3 minutes running of F lie outside B's range widened by 20 % of B's median (by
+  0.01 for errors). A minute with no value counts as outside, when B had a value every minute.
+
+  | # | Fault | Visible in | p90 before → during (ms) | Non-200 of about 23,000 requests | Min. spare (MiB) |
+  |---|---|---|---|---|---|
+  | 0 | CPU limit | CPU, memory, p90 | 54–173 → 320–610 | 16 | 1,935 |
+  | 1 | memory limit | all five | 11–28 → spikes to 590; gone 3 min | 133 | 1,951 |
+  | 2 | DB port | CPU, memory | 21–78 → 36–63 | 1 | 1,316 |
+  | 3 | readiness probe | CPU, memory | 14–37 → 24–54 | 5 | 1,564 |
+  | 4 | replicas 0 | all five | gone | 242 | 1,784 |
+  | 5 | CPU stress | CPU, p90 | 29–91 → 128–205 | 4 | 1,761 |
+  | 6 | network delay | p90 | 3–10 → about 1,400 | 698 | 1,517 |
+  | 7 | packet loss | p90 | 8–15 → 117–370 | 0 | 1,841 |
+
+  In every case the onset is the fault's own minute. What happened at the root:
+  - **CPU limit.** The new pod became Ready, and p90 rose from minute 4, when the old pod
+    stopped.
+  - **Memory limit.** The new pod became Ready, then was killed for memory 5 times. The service
+    was gone for 3 minutes, with 96 requests answered 503.
+  - **DB port.** The new pod restarted 6 times and never became Ready.
+  - **Readiness probe.** The new pod never became Ready.
+  - **Replicas 0.** The service was gone from the fault's minute.
+  - **The three D types** acted on the serving pod for their 10 minutes and then ended.
+
+  In cases 2 and 3, the old pod went on serving, as Train-Ticket's rolling update keeps it until the new
+  one is Ready. Their CPU and memory left the band only because a second pod was running.
+- **A17-5. The control: the rule on the benign changes.** The same rule was applied to each of
+  the 27 benign changes, at its own service, with its minute as the fault's. F was cut at the
+  case's fault.
+  - **24 of 27 pass.** Every one passes on memory, and most on CPU. A rollout runs two pods for
+    about 6 minutes, and a scale-up to 2 replicas keeps the second for good. That is the same
+    shape as cases 2 and 3.
+  - **8 of the 24 also pass on p90, workload or errors.** In 6, it starts within 3 minutes of
+    the change; in 2 (cases 0 and 7), p90 leaves the band only from minute 14 or 16.
+  - **The 3 pull-policy changes pass on nothing.**
+
+  So the rule's CPU and memory arms answer "a pod was added", whatever the cause. Benign changes
+  that show up are what A10-7 wants, as distractors, but a rule they pass cannot show that a
+  fault is visible.
+- **A17-6. Capture: time and size (exit 4).**
+  - **Time.** The capture runs 62 minutes a case (3,708 to 3,737 s), after a bring-up of 380 to
+    409 s. A case takes about 69 minutes, so 90 cases take about 103 h, against A10-13's 38 h and
+    A16-6's 47 h. A10-13 counted 25 minutes a case. A10-7's 30 minutes of changes before the
+    fault, and the 20 after, were not in it.
+  - **Size.** 685 to 928 MB a case, 753 MB on average, so about 68 GB for 90 cases.
+
+    | Per case, mean | Size | What it holds |
+    |---|---|---|
+    | `logs.csv` | 484 MB | 386,000 lines |
+    | `k8s/` | 214 MB | 94 snapshots, one every 30 s |
+    | `traces.csv` | 54 MB | 335,000 spans |
+    | `simple_metrics.csv` | 0.4 MB | |
+
+    The DB-port case is the largest, 928 MB, because the failing pod's restarts log their stack
+    traces.
+- **A17-7. Memory during a case.** Spare memory was 3,937 to 4,427 MiB when the pods were Ready,
+  and its minimum was 1,316 to 1,951 MiB. Every case went below 2 GB. A16's hour went no lower
+  than 2,926 MiB. Three things account for the gap:
+  - **Jaeger and Chaos Mesh are already loaded.** The case starts with Jaeger near its cap, and
+    Chaos Mesh adds about 70 MiB.
+  - **Every rollout runs two JVMs.** Each benign change, and each C fault, runs a second JVM for
+    a few minutes, at 0.1 to 0.35 GB.
+  - **A pod that keeps restarting keeps taking memory.** Cases 1 and 2 had the most restarts.
+    Case 2's restart loop gave the lowest figure.
+
+  By A16-6's own rule, a case whose minimum is below 2 GB is captured again. That would apply
+  to all 8.
+- **A17-8. The decision M7-P5a stops for.**
+  1. **The visibility rule.** Keep it as stated, and all 8 types stay. Or read exit 2 by what a
+     request sees, p90, workload and errors only, and the DB port and the readiness probe are
+     not visible. A10-6 then drops them, which leaves 3 C types.
+  2. **The two faults a rollout hides.** If they are kept, they need to reach the serving pod.
+     Two ways: roll out with `maxUnavailable: 1` (the old pod stops first), or delete the old
+     pod at the fault. Either changes the cases, so it needs a trial again.
+  3. **The memory bar.** Lower it to what the trials show, about 1.3 GB at the lowest, or free
+     memory: fewer benign changes that roll out, or Jaeger's cap lowered again. Or move to a
+     cloud host, as A15-6 priced it.
+  4. **Time and size.** About 103 h and 68 GB, which is more than A10-13 planned. Logs are 64 %
+     of the size, and could be kept only for the root's neighbours, or compressed.
+- **A17-9. Still to do.** Exit 3, the leakage check on these 8 cases: the harness reads RE2's
+  layout, and must also read `TT-M7/` and `k8s/` before it can run. Then the pilot, after the
+  decision above.
 
 ## 12. R1 (2026-11-25)
 
