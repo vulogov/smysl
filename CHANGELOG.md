@@ -193,8 +193,8 @@ close. None of it moved in 1.21.
   judged on latency, throughput and errors only. Every rollout stops the old pod first, so a
   fault that keeps the new pod from serving takes the service down. In the 8 trials again, all
   8 fault types are visible, 7 from the fault's own minute. The readiness probe has no effect
-  on requests, because Nacos routes to pods whatever their readiness, so it is kept or dropped
-  before the pilot. Spare memory still fell below 2 GB in 7 of 8 cases, but nothing was killed
+  on requests, because Nacos routes to pods whatever their readiness, so it is dropped: the 60
+  change-caused cases become 4 types × 15. Spare memory still fell below 2 GB in 7 of 8 cases, but nothing was killed
   or evicted, so the bar becomes that, with at least 1 GB spare. gzip shrinks a case from about
   700 MB to 101 MB, about 9.1 GB for 90 cases.
 

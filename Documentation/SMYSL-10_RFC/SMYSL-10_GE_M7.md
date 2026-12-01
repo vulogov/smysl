@@ -7,8 +7,8 @@ questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3
 the capture stack trimmed and a fresh deployment for every case, its first exit holds for an
 hour of load (A16); in the fault trials, 6 of 8 fault types are visible to requests, and spare
 memory falls below 2 GB in every case (A17); A18 amends the rule, the rollouts and the capture,
-and in the trials again all 8 fault types are visible to requests, and memory holds A18-4's
-fallback; the readiness probe's signal, and exit 3, are next.
+and in the trials again all 8 fault types pass, and memory holds A18-4's fallback; the
+readiness probe, whose fault never reaches a request, is dropped (A18-13); exit 3 is next.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1859,10 +1859,21 @@ that the two sets compare case by case.
 - **A18-12. Still to do.**
   - **The readiness probe.** Keep it, as the rule says, or drop it, as its signal at the root
     is not its own (A18-8). Keeping it also asks whether `k8s/` is "captured metrics" in
-    A10-6's sense. Either way, the dropping is decided before the pilot.
+    A10-6's sense. Either way, the dropping is decided before the pilot. Decided in A18-13.
   - **Exit 3,** the leakage check on these 8 cases. The harness must first read `TT-M7/`,
     `k8s/`, and the compressed files.
   - Then the pilot.
+- **A18-13. The readiness probe is dropped** (amends A10-7, by A10-6's exit 2; decided
+  2026-12-01, before the pilot). Its fault never reaches a request on Train-Ticket, because
+  Nacos routes to a pod whatever its readiness (A18-8). The rule's pass came from a fresh JVM's
+  latency, which any rollout gives. A fault the agent can see only in `k8s/` is not what exit 2
+  asks for.
+  - **The C cases stay 60, as 4 types × 15:** CPU limit, memory limit, the DB port, and
+    replicas 0. G-6 reads the 60 C cases (A10-11), so its count is unchanged. The D cases stay
+    30, as 3 types × 10, and the total stays 90.
+  - **The pilot** stays 4 C and 2 D (A10-13), drawn from the 4 C types.
+  - **The probe stays a benign effect.** A rollout's readiness wait is part of every change
+    under A18-3, so the agent still sees pods that are not Ready.
 
 ## 12. R1 (2026-11-25)
 
