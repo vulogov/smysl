@@ -6,7 +6,8 @@ questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3
 (§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A17): with
 the capture stack trimmed and a fresh deployment for every case, its first exit holds for an
 hour of load (A16); in the fault trials, 6 of 8 fault types are visible to requests, and spare
-memory falls below 2 GB in every case, so the stage stops for a decision (A17).
+memory falls below 2 GB in every case (A17); A18 amends the rule, the rollouts and the capture,
+and the trials run again.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1761,6 +1762,40 @@ below 2 GB in every case. M7-P5a stops for a decision (A17-8).
 - **A17-9. Still to do.** Exit 3, the leakage check on these 8 cases: the harness reads RE2's
   layout, and must also read `TT-M7/` and `k8s/` before it can run. Then the pilot, after the
   decision above.
+
+### A18. M7-P5a, A17-8 decided: amendments, and the trials again (2026-11-30)
+
+This takes A17-8's decisions. Each one below amends A10 or A16, and was fixed before the trials
+it governs were run. The 8 trial cases of A17-2 then run again, with the same plan and seed, so
+that the two sets compare case by case.
+
+- **A18-1. Numbering.** This report takes A18. The freeze after the pilot, which A17-1 made A18,
+  becomes A19, and the reading of G-6 becomes A20.
+- **A18-2. Exit 2's rule reads what requests see** (amends A10-6, exit 2, as A17-4 applied it).
+  The series are the root's p90 latency, workload and error rate. CPU and memory are dropped:
+  in A17-5 they passed for 24 of 27 benign changes, so they cannot show that a fault is
+  visible. B, F, the band and the 3 minutes running are as in A17-4. A minute with no value
+  counts as outside only when the root has no spans in that minute, so that the service served
+  nothing, and B had spans in every minute. The same rule is applied to the benign changes, as
+  A17-5's control, and is reported beside it.
+- **A18-3. Rollouts stop the old pod first** (amends the deployment, A16-6). At bring-up, every
+  deployment in the namespace gets `maxSurge: 0` and `maxUnavailable: 1`. This does not change
+  the pod template, so nothing restarts. A fault that stops a new pod from serving then leaves
+  the service without one. It applies to every deployment, so that the strategy does not
+  single out the root. Every rollout, benign or causal, now leaves its service without a pod
+  for about 1 to 1.5 minutes, while the new one starts and passes its probe. Those benign
+  changes are still not the cause, as A10-7 defines it, but they now have visible effects.
+- **A18-4. The memory bar** (amends A10-6, exit 1, and A16-6). The 2 GB minimum stands, and is
+  read again on these trials. A18-3 ends the second JVM a rollout used to run, which A17-7 found
+  to be the main cost. If a case still falls below 2 GB, the bar becomes: nothing in the
+  namespace is killed for memory or evicted, other than the root by its own fault, and spare
+  memory stays above 1 GB. The trials report both readings.
+- **A18-5. The capture is compressed** (amends A17-6). At the end of a case, `logs.csv` and each
+  snapshot in `k8s/` are compressed with gzip. Each case's `case.json` records the size before
+  and after. The harness reads both forms. The snapshots stay at one every 30 s.
+- **A18-6. Time** (amends A10-13). A case takes about 69 minutes, with its bring-up (A17-6), so
+  the scored capture is about 103 h. A10-7's 30 minutes of changes before the fault stay as they
+  are.
 
 ## 12. R1 (2026-11-25)
 
