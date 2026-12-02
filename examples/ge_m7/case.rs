@@ -5,6 +5,10 @@
 //! Sock Shop has no traces (R1-3, read at M7-P1). The label is in the path and nowhere else the
 //! agent can reach: every name the case's own data uses for a service is replaced by `svc-NN`,
 //! with the variants a service is spelt by in its logs and traces (R1-7).
+//!
+//! An M7-P5 case (`TT-M7`, RFC SMYSL-10 A10) has the same files, its logs as `logs.csv.gz`, and
+//! `k8s/`, the namespace's objects every 30 s, which become change units ([`crate::k8s`]). Its
+//! length is its own (A10-7), not RE2's 24 minutes.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -30,6 +34,10 @@ pub struct Raw {
     pub logs: Vec<(u64, String, String)>,
     /// (unix ms start, service, operation, duration µs); `None` when the system has no traces.
     pub spans: Option<Vec<(u64, String, String, u64)>>,
+    /// The case's length, seconds: [`crate::world::CASE_S`] for RE2, the capture's own for M7-P5.
+    pub len_s: u64,
+    /// The changes `k8s/` holds, in time order; none for RE2.
+    pub changes: Vec<crate::k8s::Change>,
 }
 
 pub fn csv(text: &str) -> Vec<Vec<String>> {
@@ -68,8 +76,29 @@ pub fn csv(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-fn read(dir: &Path, f: &str) -> Option<String> {
-    std::fs::read_to_string(dir.join(f)).ok()
+/// `f` under `dir`, or `f.gz` decompressed: M7-P5 compresses its logs (RFC SMYSL-10 A18-5).
+pub fn read(dir: &Path, f: &str) -> Option<String> {
+    if let Ok(t) = std::fs::read_to_string(dir.join(f)) {
+        return Some(t);
+    }
+    gunzip(&dir.join(format!("{f}.gz")))
+}
+
+/// A gzip file's text, by the system's `gzip -dc`: the harness is an example, and a
+/// decompressor as a dependency would show in the crate's dependency tree.
+pub fn gunzip(path: &Path) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let out = std::process::Command::new("gzip")
+        .arg("-dc")
+        .arg(path)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
 }
 
 /// A metric column's service and metric: the last `_` splits them (`ts-order-service_cpu`).
@@ -168,6 +197,21 @@ impl Raw {
                 Some(v)
             }
         };
+        // M7-P5: the length is the metrics' own, to the minute; the changes are `k8s/`'s.
+        let k8s = dir.join("k8s");
+        let (len_s, changes) = if k8s.is_dir() {
+            let last = metrics
+                .values()
+                .filter_map(|c| c.last().map(|x| x.0))
+                .max()
+                .unwrap_or(t0);
+            (
+                (last - t0).div_ceil(60) * 60,
+                crate::k8s::load(&k8s).map_err(|e| format!("{}: {e}", k8s.display()))?,
+            )
+        } else {
+            (crate::world::CASE_S, Vec::new())
+        };
         Ok(Raw {
             system,
             rel: rel.to_string(),
@@ -178,6 +222,8 @@ impl Raw {
             metrics,
             logs,
             spans,
+            len_s,
+            changes,
         })
     }
 
@@ -344,6 +390,55 @@ impl Anon {
         out
     }
 
+    /// A change's text (RFC SMYSL-10 A10-2): [`Anon::text`], then, in each token, any run of
+    /// `-`/`_`-separated segments that is a spelling, case ignored. Kubernetes builds names from
+    /// service names (`ts-food-mysql`, `FOOD_MYSQL_PORT`), and object names, labels,
+    /// environment values and image names are anonymised as service names are. Logs keep
+    /// [`Anon::text`]'s rule: there `order_id` is ordinary text.
+    pub fn k8s_text(&self, text: &str) -> String {
+        let t = self.text(text);
+        let mut out = String::with_capacity(t.len());
+        let mut tok = String::new();
+        for c in t.chars().chain(std::iter::once('\0')) {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                tok.push(c);
+                continue;
+            }
+            out.push_str(&self.segments(&tok));
+            tok.clear();
+            if c != '\0' {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    /// `tok` with each longest run of its segments that is a spelling replaced.
+    fn segments(&self, tok: &str) -> String {
+        let segs = split_segments(tok);
+        let mut out = String::with_capacity(tok.len());
+        let mut i = 0;
+        'outer: while i < segs.len() {
+            for j in (i + 1..=segs.len()).rev() {
+                let run = segs[i..j]
+                    .iter()
+                    .map(|s| s.1.to_ascii_lowercase())
+                    .collect::<Vec<_>>()
+                    .join("-");
+                if let Some((_, a)) = self.variants.iter().find(|(v, _)| *v == run) {
+                    out.push_str(segs[i].0);
+                    out.push_str(a);
+                    i = j;
+                    continue 'outer;
+                }
+            }
+            out.push_str(segs[i].0);
+            out.push_str(segs[i].1);
+            i += 1;
+        }
+        out
+    }
+
     fn token(&self, tok: &str) -> String {
         let l = tok.to_ascii_lowercase();
         for (v, a) in &self.variants {
@@ -428,6 +523,44 @@ pub fn leak(text: &str, spellings: &[String]) -> Option<String> {
                 || camel(tok).iter().any(|s| s.eq_ignore_ascii_case(v))
             {
                 return Some(tok.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// A token's segments, each with the separator before it (`""` for the first).
+fn split_segments(tok: &str) -> Vec<(&str, &str)> {
+    let mut out = Vec::new();
+    let mut sep = "";
+    let mut start = 0;
+    for (i, c) in tok.char_indices() {
+        if c == '-' || c == '_' {
+            out.push((sep, &tok[start..i]));
+            sep = &tok[i..=i];
+            start = i + 1;
+        }
+    }
+    out.push((sep, &tok[start..]));
+    out
+}
+
+/// [`leak`], plus a run of a token's `-`/`_`-separated segments that is a spelling: the rule
+/// [`Anon::k8s_text`] renames by, for the `changes` tool's results.
+pub fn leak_k8s(text: &str, spellings: &[String]) -> Option<String> {
+    if let Some(v) = leak(text, spellings) {
+        return Some(v);
+    }
+    for tok in tokens(text) {
+        let segs: Vec<String> = split_segments(tok)
+            .iter()
+            .map(|s| s.1.to_ascii_lowercase())
+            .collect();
+        for i in 0..segs.len() {
+            for j in i + 1..=segs.len() {
+                if spellings.contains(&segs[i..j].join("-")) {
+                    return Some(tok.to_string());
+                }
             }
         }
     }
@@ -551,5 +684,37 @@ mod tests {
         );
         assert_eq!(leak(&t, &a.spellings("ts-order-service")), None);
         assert!(leak("hello orderservice", &a.spellings("ts-order-service")).is_some());
+    }
+
+    /// A change's text loses a service's name inside Kubernetes names too (RFC SMYSL-10 A10-2):
+    /// an env key, a secret name, an image; and the segment rule finds what is left.
+    #[test]
+    fn a_change_loses_the_name_inside_kubernetes_names() {
+        let s: BTreeSet<String> = ["ts-food-service", "ts-station-food-service"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let a = Anon::new(&s, "x");
+        let f = a.to["ts-food-service"].clone();
+        let t = a.k8s_text(
+            "deployment/ts-food-service replace /spec/template/spec/containers/ts-food-service\
+             /env/FOOD_MYSQL_PORT/value 3306 -> 3307; secret ts-food-mysql; \
+             image codewisdom/ts-food-service:1.0",
+        );
+        assert_eq!(
+            t,
+            format!(
+                "deployment/{f} replace /spec/template/spec/containers/{f}\
+                 /env/{f}_MYSQL_PORT/value 3306 -> 3307; secret ts-{f}-mysql; \
+                 image codewisdom/{f}:1.0"
+            )
+        );
+        let sp = a.spellings("ts-food-service");
+        assert_eq!(leak_k8s(&t, &sp), None);
+        assert_eq!(leak("FOOD_MYSQL_PORT", &sp), None, "the log rule misses it");
+        assert_eq!(
+            leak_k8s("FOOD_MYSQL_PORT", &sp),
+            Some("FOOD_MYSQL_PORT".into())
+        );
     }
 }

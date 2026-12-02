@@ -24,9 +24,11 @@
 //!   Claude API, `claude-haiku-5-5` unless `--model` says otherwise, thinking off, at `--effort`
 //!   (`medium`), with the key from `ANTHROPIC_API_KEY`; `--max-cost` is required, and each
 //!   request's usage and price go to `DIR/requests.jsonl`.
-//! - `check-data --data DIR`: what R1 left to the data (R1-3, R1-7): the files per system, and
-//!   the leakage check over every case: no tool result names the root cause's service by any
-//!   spelling.
+//! - `check-data --data DIR [--systems RE2-OB,RE2-SS,RE2-TT]`: what R1 left to the data (R1-3,
+//!   R1-7): the files per system, and the leakage check over every case: no tool result names
+//!   the root cause's service by any spelling. For an M7-P5 system (`TT-M7`, RFC SMYSL-10 A10),
+//!   also the `changes` tool's results, and A10-4: no result names a fault type, the injection
+//!   tool or its namespace, and no snapshot holds a Chaos Mesh object.
 //! - `sample --data DIR [--rep N]`: the scored sample and the pilot's six, as `fixtures/ge_m7/`
 //!   lists them; with `--rep 3`, the held-out cases of A4-1 (`held-out.txt`).
 //!
@@ -38,6 +40,7 @@ mod agent;
 mod case;
 #[cfg(feature = "remote")]
 mod claude;
+mod k8s;
 mod oracle;
 mod world;
 
@@ -482,8 +485,13 @@ fn cmd_run(args: &[String]) {
     table(&scores);
 }
 
-/// Every tool's result over a case, for the leakage check.
+/// Every tool's result over a case, for the leakage check: logs and traces over GE-I3's window
+/// about the alert, and, for an M7-P5 case, the changes over the whole case (the last).
 fn every_result(w: &mut World) -> Vec<String> {
+    let (from, to) = (
+        w.alert_s().saturating_sub(world::HALF_S),
+        w.alert_s() + world::HALF_S,
+    );
     let mut out = vec![w.tool_services()];
     for svc in w.services() {
         out.extend(w.tool_series(&svc).ok());
@@ -496,16 +504,84 @@ fn every_result(w: &mut World) -> Vec<String> {
         for n in names.iter().take(3) {
             out.extend(w.tool_compare(n, w.alert_s()).ok());
         }
-        out.extend(w.tool_logs(&svc, 360, 1080).ok());
-        out.extend(w.tool_traces(&svc, 360, 1080).ok());
+        out.extend(w.tool_logs(&svc, from, to).ok());
+        out.extend(w.tool_traces(&svc, from, to).ok());
+    }
+    if !w.raw.changes.is_empty() {
+        out.push(w.tool_changes(0, w.raw.len_s).unwrap_or_default());
     }
     out
 }
 
+/// What A10-4 adds to §5.2 for an M7-P5 case: no tool result names a fault type, the
+/// injection tool, or its namespace (whole tokens, case ignored; `chaos` anywhere in a token).
+const FAULT_WORDS: &[&str] = &[
+    "cpu-limit",
+    "mem-limit",
+    "db-port",
+    "probe",
+    "replicas-0",
+    "stress-cpu",
+    "net-delay",
+    "net-loss",
+    "stress-ng",
+    "netem",
+    "m7-trial",
+];
+
+fn fault_word(text: &str) -> Option<String> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .find(|t| {
+            let l = t.to_ascii_lowercase();
+            l.contains("chaos") || FAULT_WORDS.contains(&l.as_str())
+        })
+        .map(str::to_string)
+}
+
+/// A10-4's other checks on an M7-P5 case, and what its changes hold, printed: Chaos Mesh's
+/// objects never in `k8s/`; the changes, and those on the root's own objects about the fault.
+fn check_m7(dir: &Path, c: &str, w: &World) -> usize {
+    let mut bad = 0;
+    let snaps = dir.join(c).join("k8s");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&snaps)
+        .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    files.sort();
+    for f in &files {
+        let t = k8s::text(f).unwrap_or_default().to_ascii_lowercase();
+        if t.contains("chaos") {
+            bad += 1;
+            println!("  CHAOS IN SNAPSHOT {c}: {}", f.display());
+            break;
+        }
+    }
+    let inject_ms = w.raw.inject * 1000;
+    let root: Vec<&k8s::Change> = w
+        .raw
+        .changes
+        .iter()
+        .filter(|x| x.object.ends_with(&format!("/{}", w.raw.root)))
+        .filter(|x| x.at_ms + 60_000 >= inject_ms && x.at_ms <= inject_ms + 120_000)
+        .collect();
+    println!(
+        "  {c}: {} snapshots, {} changes over {} s; on the root's own objects within a minute \
+         before to two after the fault: {}",
+        files.len(),
+        w.raw.changes.len(),
+        w.raw.len_s,
+        root.iter()
+            .map(|x| format!("{} {}", x.op, x.pointer))
+            .collect::<Vec<_>>()
+            .join("; ")
+    );
+    bad
+}
+
 fn cmd_check_data(args: &[String]) {
     let data = PathBuf::from(arg(args, "--data").expect("--data DIR"));
+    let systems = arg(args, "--systems").unwrap_or_else(|| "RE2-OB,RE2-SS,RE2-TT".into());
     let mut leaks = 0usize;
-    for system in ["RE2-OB", "RE2-SS", "RE2-TT"] {
+    for system in systems.split(',') {
         let dir = data.join(system);
         let cases = case::list(&dir);
         let mut files: BTreeMap<&str, usize> = BTreeMap::new();
@@ -516,7 +592,7 @@ fn cmd_check_data(args: &[String]) {
                 "logs.csv",
                 "traces.csv",
             ] {
-                if dir.join(c).join(f).exists() {
+                if dir.join(c).join(f).exists() || dir.join(c).join(format!("{f}.gz")).exists() {
                     *files.entry(f).or_default() += 1;
                 }
             }
@@ -536,13 +612,35 @@ fn cmd_check_data(args: &[String]) {
                 continue;
             }
             let st = case::stem(&root);
-            for r in every_result(&mut w) {
-                if let Some(v) = case::leak(&r, &spell) {
+            let m7 = !w.raw.changes.is_empty();
+            if m7 {
+                leaks += check_m7(&dir, c, &w);
+            }
+            let results = every_result(&mut w);
+            let last = results.len() - 1;
+            for (i, r) in results.iter().enumerate() {
+                let changes = m7 && i == last;
+                let found = if changes {
+                    case::leak_k8s(r, &spell)
+                } else {
+                    case::leak(r, &spell)
+                };
+                if let Some(v) = found {
                     leaks += 1;
                     println!("  LEAK {c}: `{v}` in {}", r.lines().next().unwrap_or(""));
                     break;
                 }
-                for t in case::residue(&r, &st) {
+                if m7 {
+                    if let Some(v) = fault_word(r) {
+                        leaks += 1;
+                        println!(
+                            "  FAULT WORD {c}: `{v}` in {}",
+                            r.lines().next().unwrap_or("")
+                        );
+                        break;
+                    }
+                }
+                for t in case::residue(r, &st) {
                     *residue.entry(t.to_string()).or_default() += 1;
                 }
             }

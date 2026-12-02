@@ -8,7 +8,8 @@ the capture stack trimmed and a fresh deployment for every case, its first exit 
 hour of load (A16); in the fault trials, 6 of 8 fault types are visible to requests, and spare
 memory falls below 2 GB in every case (A17); A18 amends the rule, the rollouts and the capture,
 and in the trials again all 8 fault types pass, and memory holds A18-4's fallback; the
-readiness probe, whose fault never reaches a request, is dropped (A18-13); exit 3 is next.
+readiness probe, whose fault never reaches a request, is dropped (A18-13); exit 3, the leakage
+check, passes on the 8 trial cases (A19), and the pilot is next.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1874,6 +1875,66 @@ that the two sets compare case by case.
   - **The pilot** stays 4 C and 2 D (A10-13), drawn from the 4 C types.
   - **The probe stays a benign effect.** A rollout's readiness wait is part of every change
     under A18-3, so the agent still sees pods that are not Ready.
+
+### A19. M7-P5a, exit 3: the leakage check on the trial cases (2026-12-01)
+
+This runs A10-6's third exit on A18-7's 8 trial cases. The harness first had to read them: it
+now reads `TT-M7/`, the compressed files of A18-5, and `k8s/`, which A10-2's change path turns
+into change units for the `changes` tool. **Exit 3 holds: no tool result leaks the root cause,
+and the causal change is in every C case's changes.** The agent cannot call `changes` yet; that,
+and the answer's `change` field (A10-3), come before the pilot.
+
+- **A19-1. Numbering.** This report takes A19. The freeze after the pilot, which A18-1 made A19,
+  becomes A20, and the reading of G-6 becomes A21.
+- **A19-2. What the harness reads** (`examples/ge_m7/k8s.rs`, `case.rs`).
+  - **Compressed files.** `logs.csv.gz` and the `k8s/*.json.gz` snapshots are read through the
+    system's `gzip -dc`, so the harness takes no new dependency.
+  - **The changes.** Each snapshot is read by `k8s/1` under the built-in profiles
+    `k8s-deployments/1`, `k8s-services/1` and `k8s-pods/1`, and recorded after the same object's
+    previous snapshot by `smysl::tel::snapshot::record`, as A10-2 says. The first snapshot of an
+    object is its baseline. The diff's `x.tel/change` and `x.tel/recreate` units are the changes.
+  - **The tool.** `changes(from, to)` lists them in a window, one line each: an id, the second,
+    the object, the op, the pointer, and from → to. Like every tool's result, it is
+    anonymised. Kubernetes names join words with `-`, so the rule for this text also renames
+    any run of `-` or `_` segments that spells a service, and the leak rule matches the same
+    way. The logs keep §5.2's rule.
+  - **A case's length.** A trial case is about 50 minutes, not RE2's fixed length, so the
+    windows read the case's own length, from `t0` to its last metric.
+- **A19-3. The check.** `check-data --data DIR --systems TT-M7` runs §5.2's check over every
+  tool's result, the changes over the whole case included, and adds A10-4's:
+  - no result holds a fault type's name (`cpu-limit`, `mem-limit`, `db-port`, `probe`,
+    `replicas-0`, `stress-cpu`, `net-delay`, `net-loss`), the injection tool's (`stress-ng`,
+    `netem`, any token with `chaos`), or the trials' namespace (`m7-trial`);
+  - no snapshot in `k8s/` holds the word `chaos`, so no Chaos Mesh object was captured.
+- **A19-4. Results.** **Leaks: 0**, over all 8 cases, and no fault word or Chaos Mesh object.
+  Each case had 93 to 95 snapshots and 5 to 12 changes.
+
+  | # | Fault | Changes | On the root, within a minute before to two after the fault |
+  |---|---|---|---|
+  | 0 | CPU limit | 9 | `resources/limits/cpu` replaced; the revision annotation |
+  | 1 | memory limit | 8 | `resources/limits/memory` and `requests/memory` replaced; the revision annotation |
+  | 2 | DB port | 6 | `env/FOOD_MYSQL_PORT` added; the revision annotation |
+  | 3 | readiness probe | 10 | `readinessProbe/tcpSocket/port` replaced; the revision annotation |
+  | 4 | replicas 0 | 8 | `/spec/replicas` replaced |
+  | 5 | CPU stress | 8 | none |
+  | 6 | network delay | 12 | none |
+  | 7 | packet loss | 5 | none |
+
+  - **The causal change is evidence, not a label** (A10-4). In every C case it names its object
+    and pointer, as a benign change does. Every rollout, benign or causal, also moves the
+    deployment's revision annotation, so that does not single out the cause.
+  - **No D case has a change on the root.** The Chaos Mesh fault leaves no change, as A10-7
+    intends.
+  - **Residue.** Tokens that keep part of a root's name without spelling it: `foodsearch` (8
+    results), `food_order` (2), `food_svc-51`, `svc-46_food_store`, `train_food`, and
+    `train_food_list` (1 each), all in the two cases whose root has `food` in its name. They
+    are words of Train-Ticket's own, or an anonymised name beside one. As with RE2's in A1-2,
+    they are not leaks under §5.2.
+- **A19-5. Still to do, before the pilot.**
+  - **The agent and `changes`.** The tool enters the agent's tool list, schema and system
+    prompt, and the answer gains A10-3's `change` field. The prompt states the case's own
+    length.
+  - Then the pilot, 4 C and 2 D cases (A18-13), and A20's freeze.
 
 ## 12. R1 (2026-11-25)
 

@@ -30,6 +30,8 @@ pub const HALF_S: u64 = 360;
 /// The ranks a sketched window reports (R1-1).
 pub const QS: &[&str] = &["0.5", "0.9", "0.99"];
 pub const ALPHA: &str = "0.01";
+/// The most changes one `changes` result lists.
+pub const CHANGES: usize = 60;
 /// A tool result's cap, characters (Q-4).
 /// The M7-P2 probe (`--digits N`): tools print a non-integer to `N` significant digits, so a
 /// value the agent quotes is no longer the unit's canonical text. Unset: canonical, §4.2.
@@ -106,6 +108,8 @@ pub enum Known {
         to: u64,
         template: String,
     },
+    /// A change to a Kubernetes object, from `k8s/` (RFC SMYSL-10 A10-2).
+    Change,
     /// A hypothesis the agent wrote.
     Hypothesis,
     /// One of BARO's.
@@ -501,7 +505,7 @@ impl World {
             .series
             .get(name)
             .ok_or_else(|| format!("no series `{name}`; `series(service)` lists them"))?;
-        let to = to.min(CASE_S);
+        let to = to.min(self.raw.len_s);
         if from >= to {
             return Err(format!("an empty window [{from}, {to})"));
         }
@@ -633,7 +637,7 @@ impl World {
             .streams
             .get(service)
             .ok_or_else(|| format!("{service} has no logs"))?;
-        let to = to.min(CASE_S);
+        let to = to.min(self.raw.len_s);
         if from >= to {
             return Err(format!("an empty window [{from}, {to})"));
         }
@@ -714,6 +718,47 @@ impl World {
             }
             units.extend(cu);
             units.extend(lu);
+        }
+        self.consult(units, Vec::new());
+        Ok(out)
+    }
+
+    /// `changes` (RFC SMYSL-10 A10-2): the changes to Kubernetes objects in `[from, to)`, each
+    /// with its unit's id, anonymised as service names are (A10-2, [`Anon::k8s_text`]). The same
+    /// text in every arm; (b) and (d) commit the units.
+    pub fn tool_changes(&mut self, from: u64, to: u64) -> Result<String, String> {
+        let to = to.min(self.raw.len_s);
+        if from >= to {
+            return Err(format!("an empty window [{from}, {to})"));
+        }
+        let (a, b) = (self.ms(from), self.ms(to));
+        let all: Vec<crate::k8s::Change> = self
+            .raw
+            .changes
+            .iter()
+            .filter(|c| a <= c.at_ms && c.at_ms < b)
+            .cloned()
+            .collect();
+        let mut out = format!(
+            "changes [{from}, {to}) s: {}; the first {}, in time order:\n",
+            all.len(),
+            all.len().min(CHANGES)
+        );
+        let mut units = Vec::new();
+        for c in all.iter().take(CHANGES) {
+            let uid = canonical_uid(&c.unit);
+            let at = (c.at_ms / 1000).saturating_sub(self.raw.t0);
+            let what = match (&c.from, &c.to) {
+                (Some(f), Some(t)) => format!(" {f} -> {t}"),
+                (None, Some(t)) => format!(" -> {t}"),
+                (Some(f), None) => format!(" {f} ->"),
+                (None, None) => String::new(),
+            };
+            let line = format!("{} {} {}{what}", c.object, c.op, c.pointer);
+            let shown: String = self.anon.k8s_text(&line).chars().take(240).collect();
+            out.push_str(&format!("  id={} t={at} {shown}\n", uid.canonical()));
+            self.known.insert(uid, (Known::Change, c.unit.clone()));
+            units.push(c.unit.clone());
         }
         self.consult(units, Vec::new());
         Ok(out)
@@ -845,7 +890,12 @@ impl World {
         let consulted: BTreeSet<&Uid> = self
             .known
             .iter()
-            .filter(|(_, (k, _))| matches!(k, Known::Window { .. } | Known::Template { .. }))
+            .filter(|(_, (k, _))| {
+                matches!(
+                    k,
+                    Known::Window { .. } | Known::Template { .. } | Known::Change
+                )
+            })
             .map(|(u, _)| u)
             .collect();
         let cited: BTreeSet<&Uid> = self

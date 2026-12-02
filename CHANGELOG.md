@@ -197,6 +197,13 @@ close. None of it moved in 1.21.
   change-caused cases become 4 types × 15. Spare memory still fell below 2 GB in 7 of 8 cases, but nothing was killed
   or evicted, so the bar becomes that, with at least 1 GB spare. gzip shrinks a case from about
   700 MB to 101 MB, about 9.1 GB for 90 cases.
+- **GE-M7's testbed: the leakage check on the trial cases (RFC SMYSL-10 A19).** The harness now
+  reads the testbed's cases, gzip included, and turns the Kubernetes snapshots into change
+  units through `smysl::tel::snapshot`, for a `changes` tool whose results are anonymised like
+  the rest. Over the 8 trial cases no tool result names the root service, a fault type, or
+  Chaos Mesh, and no snapshot holds a Chaos Mesh object. Each change-caused case's own change is
+  among its 6 to 10 changes, named like any other. The agent is wired to the tool before the
+  pilot.
 
 ## 1.21.0 — 2026-11-25
 

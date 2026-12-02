@@ -179,6 +179,7 @@ pub fn judge(world: &World, q: &Quote) -> Verdict {
             }
             true
         }
+        Known::Change => return fab("a change has no number to quote"),
         Known::Hypothesis | Known::Ranked => return fab("a hypothesis is not evidence"),
     };
     Verdict {
