@@ -346,7 +346,7 @@ mod tests {
         let mut r = Request::new("ignored", String::new())
             .with_system("the system prompt".to_string())
             .with_max_output(1024)
-            .with_schema(StructuredMode::JsonSchema, crate::agent::schema());
+            .with_schema(StructuredMode::JsonSchema, crate::agent::schema(false));
         r.messages = vec![
             Message::user("alert".to_string()),
             Message::assistant("{}".to_string()),
@@ -380,7 +380,8 @@ mod tests {
         let b: Value = serde_json::from_str(&text).expect("JSON");
         let s = &b["output_config"]["format"]["schema"];
         let branches = s["anyOf"].as_array().expect("anyOf");
-        assert_eq!(branches.len(), crate::agent::TOOLS.len());
+        // An RE2 case's schema: every tool but `changes`.
+        assert_eq!(branches.len(), crate::agent::TOOLS.len() - 1);
         let mut objects = 0;
         fn walk(v: &Value, n: &mut usize) {
             match v {
@@ -399,9 +400,9 @@ mod tests {
         // One per branch, and the quote objects inside `hypothesise` and `answer`.
         assert!(objects > branches.len(), "{objects}");
         // The loop's own schema, which Ollama gets, is untouched.
-        assert!(!crate::agent::schema().contains("additionalProperties"));
+        assert!(!crate::agent::schema(false).contains("additionalProperties"));
         // Every object the loop writes is spelt as `closed` expects.
-        let schema = crate::agent::schema();
+        let schema = crate::agent::schema(false);
         assert_eq!(
             schema.matches(r#""type":"object""#).count(),
             schema.matches(r#"{"type":"object","#).count()
@@ -412,7 +413,12 @@ mod tests {
     /// The body carries the loop's text, so `thought` comes first in every branch, as sent.
     #[test]
     fn the_schema_reaches_the_endpoint_in_the_loops_order() {
-        for schema in [crate::agent::schema(), crate::agent::answer_schema()] {
+        for schema in [
+            crate::agent::schema(false),
+            crate::agent::answer_schema(false),
+            crate::agent::schema(true),
+            crate::agent::answer_schema(true),
+        ] {
             let mut r = req();
             r.schema = Some(schema.clone());
             let text = body("claude-haiku-5-5", "medium", &r).expect("a body");

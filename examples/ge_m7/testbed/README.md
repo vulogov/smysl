@@ -35,6 +35,9 @@ generator's virtualenv. Every download goes through `setup.sh` and the two pull 
 | `sample.sh`, `hour.sh` | Memory every 30 s, and the one-hour run with snapshots at the start and the end |
 | `soak.sh` | The soak, 4 h by default, with every container's stats every 30 min, into `soak/` (A14 to A16) |
 | `analyse.py` | A11-3's and A11-4's numbers, from `hour/` or `soak/` |
+| `plan.py` | Writes `fixtures/ge_m7/testbed-cases.txt` (the 90 scored cases, A10-8) and `testbed-pilot.txt` (the pilot's 6) |
+| `case.py` | One case: a fresh deployment with A18-3's rollout strategy, the load, the changes and the fault on schedule, then the capture in RE2's layout plus `k8s/`, gzipped (A18-5); what the agent must not see goes to `oracle/` |
+| `pilot.sh` | `case.py` over the pilot's 6 cases, one after another, into `pilot/` |
 | `patches/` | Nacos's chart for one standalone replica with its limits; the load generator's `startPlace` key |
 
 The order: create the cluster with `kind.yaml`, then run `node-setup.sh`, the pulls,
@@ -42,3 +45,5 @@ The order: create the cluster with `kind.yaml`, then run `node-setup.sh`, the pu
 With the capture stack, run `stack-up.sh` in place of `tt-deploy.sh`, then `soak.sh` and
 `analyse.py soak`. `stack-up.sh` pulls Jaeger, Prometheus and the agent's image into the node.
 For the fault cases, run `chaos-up.sh` once; it needs `helm`.
+For a pilot or scored case, run `case.py <testbed-*.txt> <index> <out>`; the pilot is
+`pilot.sh <path to testbed-pilot.txt>`. `case.py` also needs Chaos Mesh and the capture stack up.

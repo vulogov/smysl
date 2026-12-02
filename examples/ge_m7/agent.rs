@@ -5,13 +5,18 @@
 //! One system prompt for every arm. The arms differ in what comes back: `hypothesise` answers
 //! with a note in (a) and with the unit, its status and rule TQ's findings in (b) and (d); (d)'s
 //! first message lists BARO's ranking.
+//!
+//! An M7-P5 case, which has changes, adds what RFC SMYSL-10 A10-10 allows and nothing else: the
+//! `changes` tool, the answer's `change` field (A10-3), and the prompt's two sentences on them.
+//! The prompt also states the case's own length. A case without changes, RE2's, gets the prompt
+//! and schema M7-P1 to M7-P4 ran.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use smysl::{Message, Provider, Request, StructuredMode};
 
-use crate::world::{Quote, World, CAP, CASE_S};
+use crate::world::{Quote, World, CAP};
 
 pub const TOOLS: &[&str] = &[
     "services",
@@ -20,6 +25,7 @@ pub const TOOLS: &[&str] = &[
     "compare",
     "logs",
     "traces",
+    "changes",
     "hypothesise",
     "answer",
 ];
@@ -31,22 +37,23 @@ pub const TOOLS: &[&str] = &[
 /// with its reasoning could only be `services` (the M7-P1 smoke runs). With a flat object and
 /// every argument optional, the same model dropped `from` and repeated the call to the end of
 /// the budget. `thought` comes first in every branch: the model says why before it picks.
-pub fn schema() -> String {
-    format!(r#"{{"anyOf":[{}]}}"#, branches().join(","))
+pub fn schema(changes: bool) -> String {
+    format!(r#"{{"anyOf":[{}]}}"#, branches(changes).join(","))
 }
 
 /// The forced step's schema (A4-3): `answer`'s branch alone.
-pub fn answer_schema() -> String {
-    let b = branches();
+pub fn answer_schema(changes: bool) -> String {
+    let b = branches(changes);
     format!(
         r#"{{"anyOf":[{}]}}"#,
         b.last().expect("answer is the last branch")
     )
 }
 
-fn branches() -> Vec<String> {
+fn branches(changes: bool) -> Vec<String> {
     const STR: &str = r#"{"type":"string"}"#;
     const INT: &str = r#"{"type":"integer"}"#;
+    const ID_OR_NULL: &str = r#"{"anyOf":[{"type":"string"},{"type":"null"}]}"#;
     const STRS: &str = r#"{"type":"array","items":{"type":"string"}}"#;
     const QUOTES: &str = r#"{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"field":{"type":"string"},"value":{"type":"string"}},"required":["id","field","value"]}}"#;
     let tool = |name: &str, args: &[(&str, &str)]| {
@@ -58,24 +65,39 @@ fn branches() -> Vec<String> {
         }
         format!(r#"{{"type":"object","properties":{{{props}}},"required":[{req}]}}"#)
     };
-    vec![
+    let mut out = vec![
         tool("services", &[]),
         tool("metrics", &[("service", STR)]),
         tool("window", &[("series", STR), ("from", INT), ("to", INT)]),
         tool("compare", &[("series", STR), ("at", INT)]),
         tool("logs", &[("service", STR), ("from", INT), ("to", INT)]),
         tool("traces", &[("service", STR), ("from", INT), ("to", INT)]),
-        tool(
-            "hypothesise",
+    ];
+    if changes {
+        out.push(tool("changes", &[("from", INT), ("to", INT)]));
+    }
+    out.extend([tool(
+        "hypothesise",
+        &[
+            ("service", STR),
+            ("claim", STR),
+            ("quotes", QUOTES),
+            ("grounds", STRS),
+        ],
+    )]);
+    if changes {
+        out.push(tool(
+            "answer",
             &[
-                ("service", STR),
-                ("claim", STR),
+                ("ranking", STRS),
+                ("change", ID_OR_NULL),
                 ("quotes", QUOTES),
-                ("grounds", STRS),
             ],
-        ),
-        tool("answer", &[("ranking", STRS), ("quotes", QUOTES)]),
-    ]
+        ));
+    } else {
+        out.push(tool("answer", &[("ranking", STRS), ("quotes", QUOTES)]));
+    }
+    out
 }
 
 /// A tool's call as the system prompt shows it, for an argument error.
@@ -86,16 +108,33 @@ fn usage(tool: &str) -> &'static str {
         "compare" => r#"{"tool":"compare","series":"svc-NN/cpu","at":720}"#,
         "logs" => r#"{"tool":"logs","service":"svc-NN","from":600,"to":1080}"#,
         "traces" => r#"{"tool":"traces","service":"svc-NN","from":600,"to":1080}"#,
+        "changes" => r#"{"tool":"changes","from":600,"to":1080}"#,
         _ => "",
     }
 }
 
-pub fn system_prompt(steps: usize) -> String {
+/// The system prompt, for a case `len_s` seconds long; `changes` for an M7-P5 case.
+pub fn system_prompt(steps: usize, len_s: u64, changes: bool) -> String {
+    let changes_tool = if changes {
+        "- {\"tool\":\"changes\",\"from\":600,\"to\":1080}: the changes made to the system's \
+Kubernetes objects in [from, to): object, op, field, and old -> new value, each with an id.\n"
+    } else {
+        ""
+    };
+    let (change_arg, change_rule) = if changes {
+        (
+            ",\"change\":\"…\"",
+            " `change` is the id of the change you hold responsible, or null if no change caused \
+the incident.",
+        )
+    } else {
+        ("", "")
+    };
     format!(
         "You are an on-call engineer finding the root cause of an incident in a microservice \
 system. Services are named svc-01, svc-02, and so on; svc-NN and svc-MM below stand for any \
 of them, not for a service to start with. Time is in seconds from the start of the \
-recording, which lasts {CASE_S} s.\n\
+recording, which lasts {len_s} s.\n\
 \n\
 Reply with exactly one JSON object per turn: a tool call, its first field `thought`, a sentence \
 or two on what you know so far and why this call is next. The tools (shown without `thought`):\n\
@@ -110,12 +149,13 @@ one (q[0] p50, q[1] p90, q[2] p99), each with an id.\n\
 counts, each with an id.\n\
 - {{\"tool\":\"traces\",\"service\":\"svc-NN\",\"from\":600,\"to\":1080}}: per traced \
 operation, its calls and its latency in ms, as windows with ids.\n\
+{changes_tool}\
 - {{\"tool\":\"hypothesise\",\"service\":\"svc-NN\",\"claim\":\"…\",\"quotes\":[{{\"id\":\"…\",\
 \"field\":\"max\",\"value\":\"0.93\"}}],\"grounds\":[\"…\"]}}: record a hypothesis that a \
 service is the root cause, with the numbers it rests on.\n\
-- {{\"tool\":\"answer\",\"ranking\":[\"svc-NN\",\"svc-MM\"],\"quotes\":[…]}}: your final \
-answer: up to five services, most likely root cause first, and the numbers that support it. \
-This ends the investigation.\n\
+- {{\"tool\":\"answer\",\"ranking\":[\"svc-NN\",\"svc-MM\"]{change_arg},\"quotes\":[…]}}: \
+your final answer: up to five services, most likely root cause first, and the numbers that \
+support it.{change_rule} This ends the investigation.\n\
 \n\
 Rules. Every number you state is a quote: the id of the summary it comes from, the field \
 (count, min, max, sum, mean, first, last, q[0], q[1], q[2]), and the value exactly as the tool \
@@ -183,6 +223,23 @@ impl Agent for Scripted {
 pub struct Answer {
     pub ranking: Vec<String>,
     pub quotes: Vec<Quote>,
+    /// The change the answer holds responsible (RFC SMYSL-10 A10-3); `None` for null, or a case
+    /// without changes.
+    pub change: Option<String>,
+}
+
+impl Answer {
+    fn of(v: &serde_json::Value) -> Answer {
+        Answer {
+            ranking: strings(v, "ranking"),
+            quotes: quotes_of(v),
+            change: v
+                .get("change")
+                .and_then(|x| x.as_str())
+                .map(|x| x.trim().trim_start_matches("id=").to_string())
+                .filter(|x| !x.is_empty() && x != "null"),
+        }
+    }
 }
 
 /// One run of one arm on one case.
@@ -258,6 +315,7 @@ fn dispatch(world: &mut World, v: &serde_json::Value) -> Result<Option<String>, 
         "compare" => world.tool_compare(&s("series")?, n("at")?)?,
         "logs" => world.tool_logs(&s("service")?, n("from")?, n("to")?)?,
         "traces" => world.tool_traces(&s("service")?, n("from")?, n("to")?)?,
+        "changes" if world.has_changes() => world.tool_changes(n("from")?, n("to")?)?,
         "hypothesise" => world.tool_hypothesise(
             &s("service")?,
             &s("claim").unwrap_or_default(),
@@ -281,11 +339,12 @@ pub struct Loop {
 pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) -> Run {
     let start = Instant::now();
     let mut r = Run::default();
-    let system = system_prompt(cfg.steps);
+    let changes = world.has_changes();
+    let system = system_prompt(cfg.steps, world.raw.len_s, changes);
     let mut messages = vec![Message::user(first)];
     let mut seen = std::collections::BTreeSet::new();
     while r.steps < cfg.steps {
-        let v = match call(agent, cfg, &system, &mut messages, schema(), &mut r) {
+        let v = match call(agent, cfg, &system, &mut messages, schema(changes), &mut r) {
             Ok(v) => v,
             Err(p) => {
                 r.protocol = Some(p);
@@ -318,10 +377,7 @@ pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) 
             dispatch(world, &v)
         } {
             Ok(None) => {
-                r.answer = Some(Answer {
-                    ranking: strings(&v, "ranking"),
-                    quotes: quotes_of(&v),
-                });
+                r.answer = Some(Answer::of(&v));
                 break;
             }
             Ok(Some(text)) => text,
@@ -357,13 +413,17 @@ pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) 
             m.content.push_str(&format!("\n{FORCED}"));
         }
         r.forced = true;
-        match call(agent, cfg, &system, &mut messages, answer_schema(), &mut r) {
+        match call(
+            agent,
+            cfg,
+            &system,
+            &mut messages,
+            answer_schema(changes),
+            &mut r,
+        ) {
             Ok(v) if v.get("tool").and_then(|x| x.as_str()) == Some("answer") => {
                 *r.calls.entry("answer".into()).or_default() += 1;
-                r.answer = Some(Answer {
-                    ranking: strings(&v, "ranking"),
-                    quotes: quotes_of(&v),
-                });
+                r.answer = Some(Answer::of(&v));
             }
             Ok(_) => r.protocol = Some("budget".into()),
             Err(p) => r.protocol = Some(p),
@@ -425,15 +485,37 @@ mod tests {
 
     #[test]
     fn the_answer_schema_is_answers_branch_alone() {
-        let v: serde_json::Value = serde_json::from_str(&answer_schema()).expect("JSON");
-        let b = v["anyOf"].as_array().expect("anyOf");
-        assert_eq!(b.len(), 1);
-        assert_eq!(b[0]["properties"]["tool"]["const"], "answer");
+        for changes in [false, true] {
+            let v: serde_json::Value = serde_json::from_str(&answer_schema(changes)).expect("JSON");
+            let b = v["anyOf"].as_array().expect("anyOf");
+            assert_eq!(b.len(), 1);
+            assert_eq!(b[0]["properties"]["tool"]["const"], "answer");
+            assert_eq!(b[0]["properties"].get("change").is_some(), changes);
+        }
+    }
+
+    /// A case without changes gets what M7-P1 to M7-P4 ran: no `changes` tool, no `change`
+    /// field, the same text. An M7-P5 case gets both, and its own length.
+    #[test]
+    fn changes_appear_only_for_a_case_that_has_them() {
+        let re2 = system_prompt(25, crate::world::CASE_S, false);
+        assert!(!re2.contains("change"), "{re2}");
+        assert!(!schema(false).contains("change"));
+        let m7 = system_prompt(25, 3000, true);
+        assert!(m7.contains("{\"tool\":\"changes\",\"from\":600,\"to\":1080}"));
+        assert!(m7.contains("\"change\":\"…\""));
+        assert!(m7.contains("lasts 3000 s"));
+        let v: serde_json::Value = serde_json::from_str(&schema(true)).expect("JSON");
+        assert_eq!(v["anyOf"].as_array().map(Vec::len), Some(TOOLS.len()));
+        let a = Answer::of(&serde_json::json!({"ranking": [], "change": null}));
+        assert_eq!(a.change, None);
+        let a = Answer::of(&serde_json::json!({"ranking": [], "change": "id=abc"}));
+        assert_eq!(a.change.as_deref(), Some("abc"));
     }
 
     #[test]
     fn the_schema_parses_and_keeps_thought_first_in_every_branch() {
-        let text = schema();
+        let text = schema(true);
         let v: serde_json::Value = serde_json::from_str(&text).expect("JSON");
         assert_eq!(v["anyOf"].as_array().map(Vec::len), Some(TOOLS.len()));
         for t in TOOLS {

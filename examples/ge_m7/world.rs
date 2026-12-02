@@ -32,6 +32,9 @@ pub const QS: &[&str] = &["0.5", "0.9", "0.99"];
 pub const ALPHA: &str = "0.01";
 /// The most changes one `changes` result lists.
 pub const CHANGES: usize = 60;
+
+/// The fault types that are a change (RFC SMYSL-10 A10-7, A18-13; `probe` from the trials).
+pub const C_FAULTS: &[&str] = &["cpu-limit", "mem-limit", "db-port", "replicas-0", "probe"];
 /// A tool result's cap, characters (Q-4).
 /// The M7-P2 probe (`--digits N`): tools print a non-integer to `N` significant digits, so a
 /// value the agent quotes is no longer the unit's canonical text. Unset: canonical, §4.2.
@@ -762,6 +765,51 @@ impl World {
         }
         self.consult(units, Vec::new());
         Ok(out)
+    }
+
+    /// An M7-P5 case: one with changes.
+    pub fn has_changes(&self) -> bool {
+        !self.raw.changes.is_empty()
+    }
+
+    /// The case's kind (RFC SMYSL-10 A10-7): `C` when the fault is one of the changes, `D` for
+    /// a Chaos Mesh fault, and empty for a case without changes.
+    pub fn kind(&self) -> &'static str {
+        if !self.has_changes() {
+            ""
+        } else if C_FAULTS.contains(&self.raw.fault.as_str()) {
+            "C"
+        } else {
+            "D"
+        }
+    }
+
+    /// The causal change of a C case, as units (A10-11): the changes to the root's own object
+    /// from a minute before the injection to two after, without `/metadata/`, whose revision
+    /// annotation every rollout moves. One fault can be more than one unit: the memory limit
+    /// and its request, or an env entry's name and value. Naming any of them is naming it.
+    pub fn causal_changes(&self) -> Vec<Uid> {
+        if self.kind() != "C" {
+            return Vec::new();
+        }
+        let inject = self.raw.inject * 1000;
+        let own = format!("/{}", self.raw.root);
+        self.raw
+            .changes
+            .iter()
+            .filter(|c| c.object.ends_with(&own) && !c.pointer.starts_with("/metadata/"))
+            .filter(|c| c.at_ms + 60_000 >= inject && c.at_ms <= inject + 120_000)
+            .map(|c| canonical_uid(&c.unit))
+            .collect()
+    }
+
+    /// Every change's unit id.
+    pub fn change_ids(&self) -> Vec<Uid> {
+        self.raw
+            .changes
+            .iter()
+            .map(|c| canonical_uid(&c.unit))
+            .collect()
     }
 
     /// `hypothesise`: in (b) and (d) the unit, committed, and what rule TQ and kind 6 say of it;

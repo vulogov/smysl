@@ -1,0 +1,92 @@
+# RFC SMYSL-10 A10-8: M7-P5c's 90 scored cases, written by examples/ge_m7/testbed/plan.py (seed 20261128).
+# kind fault root [minute:service:change ...]; minutes from t0, the fault at minute 30.
+C cpu-limit ts-price-service 15:ts-config-service:pull-policy 20:ts-food-service:pull-policy
+C mem-limit ts-route-service 3:ts-cancel-service:pull-policy 25:ts-preserve-other-service:pull-policy
+C db-port ts-order-other-service 3:ts-execute-service:replicas-2 14:ts-basic-service:request-cpu 17:ts-inside-payment-service:request-cpu
+C replicas-0 ts-route-service 17:ts-seat-service:replicas-2 23:ts-rebook-service:replicas-2 26:ts-preserve-other-service:replicas-2
+D stress-cpu ts-gateway-service 6:ts-security-service:replicas-2 13:ts-preserve-service:request-cpu 24:ts-payment-service:pull-policy
+D net-delay ts-order-service 4:ts-assurance-service:replicas-2 7:ts-price-service:env-unused 12:ts-travel2-service:replicas-2 17:ts-station-service:replicas-2 23:ts-config-service:replicas-2
+D net-loss ts-execute-service 6:ts-train-service:env-unused 9:ts-security-service:pull-policy 15:ts-preserve-service:env-unused 21:ts-route-service:request-cpu
+C cpu-limit ts-payment-service 2:ts-basic-service:pull-policy 20:ts-route-service:pull-policy 26:ts-gateway-service:env-unused
+C mem-limit ts-consign-service 10:ts-user-service:replicas-2 13:ts-station-service:env-unused 21:ts-contacts-service:pull-policy 26:ts-preserve-service:env-unused
+C db-port ts-consign-service 4:ts-rebook-service:env-unused 16:ts-contacts-service:request-cpu 19:ts-train-food-service:replicas-2 23:ts-order-other-service:pull-policy
+C replicas-0 ts-order-service 5:ts-user-service:env-unused 10:ts-order-other-service:request-cpu
+D stress-cpu ts-station-food-service 6:ts-contacts-service:request-cpu 10:ts-station-service:pull-policy 20:ts-basic-service:env-unused
+D net-delay ts-delivery-service 5:ts-rebook-service:replicas-2 12:ts-user-service:pull-policy 16:ts-station-food-service:request-cpu 20:ts-execute-service:replicas-2 26:ts-consign-service:env-unused
+D net-loss ts-order-service 2:ts-delivery-service:pull-policy 11:ts-user-service:env-unused 14:ts-rebook-service:request-cpu
+C cpu-limit ts-basic-service 3:ts-order-other-service:replicas-2 20:ts-train-service:env-unused 26:ts-cancel-service:pull-policy
+C mem-limit ts-consign-price-service 6:ts-assurance-service:replicas-2 20:ts-train-food-service:request-cpu
+C db-port ts-assurance-service 11:ts-payment-service:replicas-2 22:ts-train-service:pull-policy
+C replicas-0 ts-assurance-service 4:ts-order-service:env-unused 14:ts-preserve-service:pull-policy 17:ts-basic-service:request-cpu
+D stress-cpu ts-order-service 6:ts-preserve-service:request-cpu 9:ts-consign-service:pull-policy 12:ts-seat-service:request-cpu 22:ts-consign-price-service:pull-policy
+D net-delay ts-contacts-service 9:ts-train-service:replicas-2 19:ts-delivery-service:request-cpu 23:ts-order-service:pull-policy
+D net-loss ts-travel2-service 2:ts-assurance-service:request-cpu 13:ts-consign-service:pull-policy 24:ts-basic-service:replicas-2
+C cpu-limit ts-travel-service 4:ts-payment-service:pull-policy 16:ts-inside-payment-service:env-unused 21:ts-assurance-service:pull-policy 24:ts-execute-service:replicas-2
+C mem-limit ts-order-service 6:ts-preserve-service:env-unused 15:ts-travel-service:replicas-2 21:ts-execute-service:request-cpu 26:ts-station-service:request-cpu
+C db-port ts-payment-service 11:ts-cancel-service:request-cpu 17:ts-consign-price-service:request-cpu
+C replicas-0 ts-inside-payment-service 9:ts-contacts-service:pull-policy 22:ts-travel2-service:request-cpu
+D stress-cpu ts-travel-service 5:ts-contacts-service:pull-policy 14:ts-consign-service:env-unused 25:ts-order-service:replicas-2
+D net-delay ts-station-service 2:ts-order-other-service:replicas-2 5:ts-train-food-service:env-unused 8:ts-basic-service:env-unused 20:ts-train-service:replicas-2
+D net-loss ts-assurance-service 4:ts-preserve-other-service:pull-policy 7:ts-execute-service:env-unused 12:ts-gateway-service:pull-policy 17:ts-config-service:replicas-2 23:ts-preserve-service:pull-policy
+C cpu-limit ts-order-service 6:ts-travel2-service:request-cpu 11:ts-cancel-service:request-cpu 19:ts-gateway-service:replicas-2 24:ts-payment-service:env-unused
+C mem-limit ts-user-service 14:ts-preserve-service:env-unused 19:ts-cancel-service:pull-policy 24:ts-travel2-service:pull-policy
+C db-port ts-order-service 3:ts-consign-service:env-unused 6:ts-consign-price-service:pull-policy 9:ts-train-food-service:pull-policy 24:ts-gateway-service:pull-policy
+C replicas-0 ts-order-other-service 6:ts-preserve-other-service:env-unused 10:ts-price-service:pull-policy 17:ts-train-service:pull-policy
+D stress-cpu ts-payment-service 2:ts-security-service:replicas-2 12:ts-price-service:pull-policy 16:ts-execute-service:pull-policy 20:ts-user-service:pull-policy
+D net-delay ts-config-service 2:ts-consign-price-service:pull-policy 12:ts-rebook-service:env-unused 16:ts-execute-service:env-unused 24:ts-assurance-service:env-unused
+D net-loss ts-travel-service 2:ts-order-other-service:request-cpu 10:ts-consign-service:replicas-2 14:ts-order-service:env-unused 20:ts-execute-service:pull-policy 23:ts-train-service:pull-policy
+C cpu-limit ts-delivery-service 6:ts-security-service:request-cpu 11:ts-payment-service:request-cpu 25:ts-order-other-service:env-unused
+C mem-limit ts-cancel-service 5:ts-rebook-service:env-unused 8:ts-price-service:pull-policy 15:ts-delivery-service:pull-policy
+C db-port ts-contacts-service 3:ts-preserve-service:request-cpu 14:ts-rebook-service:env-unused
+C replicas-0 ts-security-service 6:ts-inside-payment-service:replicas-2 13:ts-execute-service:pull-policy 25:ts-order-other-service:replicas-2
+D stress-cpu ts-station-service 5:ts-execute-service:env-unused 12:ts-security-service:request-cpu 15:ts-inside-payment-service:env-unused 19:ts-consign-service:replicas-2
+D net-delay ts-seat-service 7:ts-security-service:env-unused 11:ts-order-service:pull-policy 14:ts-inside-payment-service:request-cpu 17:ts-travel-service:request-cpu
+D net-loss ts-payment-service 4:ts-contacts-service:env-unused 12:ts-inside-payment-service:replicas-2 15:ts-train-food-service:env-unused 18:ts-train-service:request-cpu 21:ts-consign-price-service:request-cpu
+C cpu-limit ts-route-service 11:ts-security-service:env-unused 18:ts-station-service:env-unused 22:ts-payment-service:env-unused 26:ts-assurance-service:env-unused
+C mem-limit ts-inside-payment-service 7:ts-rebook-service:env-unused 12:ts-preserve-other-service:replicas-2 19:ts-config-service:pull-policy 24:ts-basic-service:request-cpu
+C db-port ts-train-food-service 4:ts-preserve-other-service:request-cpu 19:ts-station-service:replicas-2 22:ts-seat-service:request-cpu
+C replicas-0 ts-train-service 4:ts-assurance-service:request-cpu 7:ts-travel-service:pull-policy 19:ts-rebook-service:pull-policy
+D stress-cpu ts-cancel-service 2:ts-contacts-service:request-cpu 7:ts-payment-service:pull-policy 15:ts-inside-payment-service:pull-policy 18:ts-consign-price-service:replicas-2 22:ts-seat-service:request-cpu
+D net-delay ts-security-service 2:ts-basic-service:request-cpu 7:ts-order-other-service:replicas-2 10:ts-contacts-service:replicas-2 17:ts-user-service:env-unused 23:ts-payment-service:request-cpu
+D net-loss ts-security-service 2:ts-gateway-service:request-cpu 14:ts-travel2-service:request-cpu 17:ts-price-service:pull-policy 21:ts-preserve-other-service:request-cpu 24:ts-food-service:env-unused
+C cpu-limit ts-config-service 7:ts-cancel-service:replicas-2 25:ts-inside-payment-service:replicas-2
+C mem-limit ts-station-service 7:ts-delivery-service:env-unused 13:ts-basic-service:request-cpu 18:ts-travel-service:replicas-2 24:ts-train-service:replicas-2
+C db-port ts-user-service 3:ts-consign-service:replicas-2 7:ts-train-service:env-unused
+C replicas-0 ts-user-service 6:ts-payment-service:request-cpu 20:ts-preserve-other-service:pull-policy
+D stress-cpu ts-seat-service 11:ts-assurance-service:pull-policy 15:ts-travel2-service:env-unused 21:ts-consign-price-service:replicas-2
+D net-delay ts-cancel-service 4:ts-rebook-service:request-cpu 19:ts-execute-service:pull-policy 22:ts-config-service:pull-policy
+D net-loss ts-consign-price-service 6:ts-config-service:env-unused 14:ts-order-other-service:env-unused 25:ts-order-service:env-unused
+C cpu-limit ts-travel2-service 7:ts-seat-service:request-cpu 19:ts-preserve-service:env-unused
+C mem-limit ts-execute-service 2:ts-inside-payment-service:env-unused 6:ts-seat-service:request-cpu 13:ts-contacts-service:replicas-2 22:ts-payment-service:replicas-2
+C db-port ts-delivery-service 2:ts-cancel-service:pull-policy 7:ts-consign-service:env-unused
+C replicas-0 ts-consign-service 3:ts-seat-service:pull-policy 8:ts-consign-price-service:env-unused 21:ts-security-service:pull-policy
+D stress-cpu ts-delivery-service 3:ts-contacts-service:request-cpu 9:ts-config-service:replicas-2 16:ts-train-food-service:replicas-2 19:ts-travel2-service:replicas-2 22:ts-inside-payment-service:replicas-2
+D net-delay ts-preserve-other-service 13:ts-gateway-service:env-unused 17:ts-route-service:request-cpu 20:ts-delivery-service:pull-policy 23:ts-station-service:replicas-2 26:ts-consign-price-service:request-cpu
+D net-loss ts-inside-payment-service 2:ts-train-service:pull-policy 7:ts-travel-service:env-unused 13:ts-delivery-service:pull-policy 18:ts-price-service:env-unused 24:ts-station-service:pull-policy
+C cpu-limit ts-cancel-service 9:ts-price-service:request-cpu 13:ts-train-food-service:pull-policy 22:ts-food-service:env-unused 25:ts-config-service:request-cpu
+C mem-limit ts-train-service 13:ts-preserve-service:request-cpu 16:ts-station-service:pull-policy
+C db-port ts-inside-payment-service 3:ts-order-service:env-unused 10:ts-price-service:request-cpu 19:ts-travel-service:pull-policy 24:ts-user-service:request-cpu
+C replicas-0 ts-cancel-service 7:ts-travel-service:pull-policy 13:ts-station-service:pull-policy
+D stress-cpu ts-config-service 8:ts-execute-service:pull-policy 11:ts-preserve-service:replicas-2 18:ts-station-food-service:pull-policy 22:ts-cancel-service:request-cpu
+D net-delay ts-train-food-service 2:ts-travel-service:pull-policy 9:ts-preserve-other-service:replicas-2 17:ts-food-service:env-unused 21:ts-cancel-service:env-unused 26:ts-inside-payment-service:pull-policy
+D net-loss ts-station-service 3:ts-train-food-service:replicas-2 8:ts-rebook-service:pull-policy 14:ts-config-service:pull-policy
+C cpu-limit ts-security-service 7:ts-preserve-service:request-cpu 14:ts-execute-service:replicas-2
+C mem-limit ts-payment-service 2:ts-cancel-service:request-cpu 14:ts-travel-service:request-cpu 22:ts-station-food-service:pull-policy 25:ts-gateway-service:replicas-2
+C db-port ts-train-service 2:ts-execute-service:request-cpu 10:ts-consign-service:pull-policy 16:ts-train-food-service:replicas-2 22:ts-preserve-service:request-cpu
+C replicas-0 ts-consign-price-service 2:ts-station-food-service:env-unused 6:ts-rebook-service:request-cpu 25:ts-order-service:replicas-2
+C cpu-limit ts-execute-service 2:ts-config-service:env-unused 9:ts-gateway-service:replicas-2 12:ts-security-service:request-cpu 22:ts-preserve-other-service:env-unused
+C mem-limit ts-assurance-service 5:ts-rebook-service:pull-policy 10:ts-consign-service:env-unused 16:ts-route-service:replicas-2 26:ts-travel2-service:request-cpu
+C db-port ts-food-service 2:ts-delivery-service:replicas-2 7:ts-order-other-service:request-cpu 22:ts-seat-service:request-cpu
+C replicas-0 ts-execute-service 10:ts-inside-payment-service:request-cpu 24:ts-payment-service:replicas-2
+C cpu-limit ts-assurance-service 7:ts-delivery-service:replicas-2 14:ts-payment-service:env-unused 21:ts-consign-service:request-cpu
+C mem-limit ts-preserve-service 11:ts-assurance-service:env-unused 17:ts-consign-price-service:pull-policy
+C db-port ts-price-service 4:ts-preserve-service:replicas-2 12:ts-security-service:pull-policy
+C replicas-0 ts-food-service 17:ts-train-service:replicas-2 26:ts-travel-service:replicas-2
+C cpu-limit ts-station-service 2:ts-cancel-service:replicas-2 12:ts-train-food-service:pull-policy 18:ts-consign-service:request-cpu 23:ts-consign-price-service:env-unused
+C mem-limit ts-travel2-service 6:ts-contacts-service:replicas-2 10:ts-station-food-service:pull-policy 13:ts-user-service:replicas-2 24:ts-route-service:pull-policy
+C db-port ts-consign-price-service 5:ts-price-service:request-cpu 9:ts-user-service:pull-policy 16:ts-gateway-service:env-unused
+C replicas-0 ts-travel-service 11:ts-food-service:env-unused 19:ts-cancel-service:env-unused 25:ts-delivery-service:pull-policy
+C cpu-limit ts-food-service 4:ts-order-other-service:pull-policy 9:ts-security-service:env-unused 15:ts-consign-price-service:env-unused 26:ts-inside-payment-service:request-cpu
+C mem-limit ts-order-other-service 12:ts-travel2-service:request-cpu 18:ts-config-service:pull-policy
+C db-port ts-travel2-service 11:ts-execute-service:replicas-2 14:ts-inside-payment-service:pull-policy 17:ts-route-service:pull-policy 25:ts-config-service:env-unused
+C replicas-0 ts-basic-service 2:ts-preserve-other-service:replicas-2 17:ts-consign-service:replicas-2 26:ts-contacts-service:replicas-2

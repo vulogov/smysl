@@ -1935,6 +1935,20 @@ and the answer's `change` field (A10-3), come before the pilot.
     prompt, and the answer gains A10-3's `change` field. The prompt states the case's own
     length.
   - Then the pilot, 4 C and 2 D cases (A18-13), and A20's freeze.
+- **A19-6. Before the pilot** (added 2026-12-01, before any pilot case was captured).
+  - **The agent.** A case with changes gets the `changes` tool, the answer's `change` field
+    (`"<id>"` or null), and two sentences on them in the prompt, as A10-10 allows. The prompt
+    states the case's own length. A case without changes, RE2's, gets the prompt and schema
+    M7-P1 to M7-P4 ran.
+  - **What G-6 counts as the causal change.** The changes to the root's own object from a
+    minute before the injection to two after, other than under `/metadata/`, since every
+    rollout moves the revision annotation. One fault can be more than one unit, such as the
+    memory limit and its request, and naming any of them names it. G-13 counts any `change`
+    that is not null.
+  - **The cases** (A10-8). `fixtures/ge_m7/testbed-cases.txt` lists the 90 scored cases, seeded
+    20261128, and `testbed-pilot.txt` the pilot's 6, seeded 20261201 apart from them, as M7-P2's
+    pilot was apart from the sample. `examples/ge_m7/testbed/plan.py` writes both. The DB port's
+    roots come from the 21 reached services with a MySQL secret.
 
 ## 12. R1 (2026-11-25)
 

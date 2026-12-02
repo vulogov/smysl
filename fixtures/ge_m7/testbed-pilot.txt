@@ -1,0 +1,8 @@
+# RFC SMYSL-10 A10-13: M7-P5b's pilot, 4 C and 2 D, written by examples/ge_m7/testbed/plan.py (seed 20261201).
+# kind fault root [minute:service:change ...]; minutes from t0, the fault at minute 30.
+C cpu-limit ts-rebook-service 4:ts-assurance-service:env-unused 9:ts-consign-price-service:request-cpu
+C mem-limit ts-execute-service 5:ts-order-service:env-unused 11:ts-consign-price-service:request-cpu 23:ts-route-service:request-cpu
+C db-port ts-security-service 2:ts-route-service:request-cpu 16:ts-station-service:request-cpu 25:ts-payment-service:env-unused
+C replicas-0 ts-consign-service 7:ts-config-service:request-cpu 12:ts-route-service:pull-policy
+D stress-cpu ts-train-food-service 7:ts-security-service:pull-policy 10:ts-preserve-service:pull-policy 23:ts-travel2-service:env-unused
+D net-loss ts-inside-payment-service 5:ts-rebook-service:pull-policy 8:ts-security-service:replicas-2 12:ts-contacts-service:pull-policy 18:ts-price-service:env-unused 24:ts-execute-service:request-cpu

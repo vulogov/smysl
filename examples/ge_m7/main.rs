@@ -88,6 +88,15 @@ struct Score {
     output_tokens: u64,
     secs: f64,
     calls: BTreeMap<String, usize>,
+    /// M7-P5 (RFC SMYSL-10 A10-11): the case's kind, `C` or `D`; the answer's `change`; whether
+    /// it is the causal change (G-6), a change at all (G-13), or a change the tool never had;
+    /// and whether a hypothesis's grounds cite the causal change.
+    kind: String,
+    change: Option<String>,
+    change_causal: bool,
+    change_named: bool,
+    change_unknown: bool,
+    grounds_causal: bool,
     /// Every quote the oracle calls fabricated, or not TQ's spelling: where, the quote, why.
     verdicts: Vec<serde_json::Value>,
 }
@@ -104,6 +113,9 @@ impl Score {
             "arg_errors": self.arg_errors, "capped": self.capped,
             "input_tokens": self.input_tokens, "output_tokens": self.output_tokens,
             "secs": self.secs, "calls": self.calls, "verdicts": self.verdicts,
+            "kind": self.kind, "change": self.change, "change_causal": self.change_causal,
+            "change_named": self.change_named, "change_unknown": self.change_unknown,
+            "grounds_causal": self.grounds_causal,
         })
     }
 }
@@ -167,9 +179,22 @@ fn score(world: &World, arm: &str, model: &str, run: Option<&Run>, ranking: Vec<
         root,
         fault: world.raw.fault.clone(),
         ranking,
+        kind: world.kind().into(),
         ..Score::default()
     };
     let Some(r) = run else { return s };
+    let causal = world.causal_changes();
+    if let Some(c) = r.answer.as_ref().and_then(|a| a.change.clone()) {
+        let id = c.parse::<smysl::Uid>().ok();
+        s.change_named = true;
+        s.change_causal = id.is_some_and(|u| causal.contains(&u));
+        s.change_unknown = !id.is_some_and(|u| world.change_ids().contains(&u));
+        s.change = Some(c);
+    }
+    s.grounds_causal = world
+        .written
+        .iter()
+        .any(|w| w.grounds.iter().any(|g| causal.contains(g)));
     if let Some(a) = &r.answer {
         for q in &a.quotes {
             let v = oracle::judge(world, q);
@@ -346,6 +371,47 @@ fn table(scores: &[Score]) {
             mean(v.iter().map(|s| s.secs)),
         );
     }
+    change_table(scores);
+}
+
+/// M7-P5's change readings (RFC SMYSL-10 A10-11), per arm with an agent: on the C cases, the
+/// answer's `change` is the causal one (G-6) and a hypothesis's grounds cite it; on the D
+/// cases, the answer names a change (G-13); on both, a change id no tool returned.
+fn change_table(scores: &[Score]) {
+    if !scores.iter().any(|s| !s.kind.is_empty()) {
+        return;
+    }
+    println!(
+        "
+arm  C runs  causal  grounds-causal  any-change   D runs  any-change   unknown-id"
+    );
+    let mut arms: Vec<&str> = scores
+        .iter()
+        .filter(|s| !s.kind.is_empty() && s.model != "baro/1")
+        .map(|s| s.arm.as_str())
+        .collect();
+    arms.sort_unstable();
+    arms.dedup();
+    for arm in arms {
+        let of = |k: &str| -> Vec<&Score> {
+            scores
+                .iter()
+                .filter(|s| s.arm == arm && s.kind == k)
+                .collect()
+        };
+        let (c, d) = (of("C"), of("D"));
+        let n = |v: &[&Score], f: fn(&Score) -> bool| v.iter().filter(|s| f(s)).count();
+        println!(
+            "{arm:<4} {:>6}  {:>6}  {:>13}  {:>10}   {:>6}  {:>10}   {:>10}",
+            c.len(),
+            n(&c, |s| s.change_causal),
+            n(&c, |s| s.grounds_causal),
+            n(&c, |s| s.change_named),
+            d.len(),
+            n(&d, |s| s.change_named),
+            n(&c, |s| s.change_unknown) + n(&d, |s| s.change_unknown),
+        );
+    }
 }
 
 fn cmd_run(args: &[String]) {
@@ -459,6 +525,18 @@ fn cmd_run(args: &[String]) {
                     .unwrap_or_default(),
                 s.secs
             );
+            if !s.kind.is_empty() && arm != "c" {
+                eprintln!(
+                    "{case} ({arm}): {} case, change {}",
+                    s.kind,
+                    match (&s.change, s.change_causal, s.change_unknown) {
+                        (None, ..) => "null".to_string(),
+                        (Some(c), true, _) => format!("{c}, the causal one"),
+                        (Some(c), _, true) => format!("{c}, not a change id"),
+                        (Some(c), ..) => format!("{c}, not the causal one"),
+                    }
+                );
+            }
             if let Some(r) = r {
                 let t: Vec<serde_json::Value> = r
                     .transcript
@@ -850,6 +928,109 @@ mod tests {
         let _ = std::fs::remove_dir_all(&out);
     }
 
+    /// An M7-P5 case (RFC SMYSL-10 A10-3, A10-11), made from RE2-FX's with a `k8s/`: a benign
+    /// change to another service, then the causal one at the injection. The agent lists the
+    /// changes and answers with one: the causal one is what G-6 counts, a benign one is a change
+    /// named, null is none. The schema and prompt carry `changes` and `change`.
+    #[test]
+    fn a_change_answer_scores_as_g6_reads_it() {
+        let tmp = std::env::temp_dir().join(format!("ge-m7-change-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let case = tmp.join("TT-FX/cartservice_db-port/1");
+        std::fs::create_dir_all(case.join("k8s")).unwrap();
+        let src = fixtures().join("RE2-FX/cartservice_cpu/1");
+        for f in [
+            "inject_time.txt",
+            "logs.csv",
+            "simple_metrics.csv",
+            "traces.csv",
+        ] {
+            std::fs::copy(src.join(f), case.join(f)).unwrap();
+        }
+        let inject: u64 = 1_705_354_560;
+        let dep = |name: &str, port: &str| {
+            format!(
+                r#"{{"apiVersion":"apps/v1","kind":"Deployment","metadata":{{"name":"{name}",
+                "namespace":"tt","uid":"u-{name}"}},"spec":{{"replicas":1,"template":{{"spec":
+                {{"containers":[{{"name":"{name}","image":"x/{name}:1","env":[{{"name":"PORT",
+                "value":"{port}"}}]}}]}}}}}}}}"#
+            )
+        };
+        for (t, cart, redis) in [
+            (inject - 600, "3306", "6379"),
+            (inject - 300, "3306", "6380"),
+            (inject, "3307", "6380"),
+            (inject + 300, "3307", "6380"),
+        ] {
+            std::fs::write(
+                case.join(format!("k8s/{t}.json")),
+                format!(
+                    r#"{{"kind":"List","items":[{},{}]}}"#,
+                    dep("cartservice", cart),
+                    dep("redis", redis)
+                ),
+            )
+            .unwrap();
+        }
+        let (dir, rel) = system_dir(&tmp, "TT-FX/cartservice_db-port/1");
+        let out = tmp.join("out");
+        let set = settings(&out);
+        let root = {
+            let w = World::new(Raw::load(&dir, &rel).unwrap());
+            assert_eq!(
+                (w.kind(), w.raw.changes.len()),
+                ("C", 2),
+                "{:?}",
+                w.raw.changes
+            );
+            assert_eq!(w.causal_changes().len(), 1);
+            w.anon.to[&w.raw.root].clone()
+        };
+        // (the value the answer's change line holds, arm) → (named, causal)
+        for (pick, arm, want) in [
+            (Some("3306 -> 3307"), "b", (true, true)),
+            (Some("6379 -> 6380"), "b", (true, false)),
+            (None, "b", (false, false)),
+            (Some("3306 -> 3307"), "a", (true, true)),
+        ] {
+            let r2 = root.clone();
+            let mut sc = Scripted {
+                steps: vec![
+                    Box::new(|_| r#"{"tool":"changes","from":0,"to":3600}"#.to_string()),
+                    Box::new(move |m: &[Message]| {
+                        let last = &m.last().expect("a tool result").content;
+                        assert!(!last.contains("cartservice"), "{last}");
+                        let change = pick.map(|p| {
+                            let line = last.lines().find(|l| l.contains(p)).expect("the line");
+                            line.split_whitespace()
+                                .find_map(|w| w.strip_prefix("id="))
+                                .expect("an id")
+                                .to_string()
+                        });
+                        serde_json::json!({"tool": "answer", "ranking": [r2],
+                            "change": change, "quotes": []})
+                        .to_string()
+                    }),
+                ],
+                next: 0,
+                schemas: Vec::new(),
+            };
+            let (s, _, r) = run_arm(Raw::load(&dir, &rel).unwrap(), arm, Some(&mut sc), &set);
+            let r = r.unwrap();
+            assert_eq!(r.protocol, None, "{:?}", r.transcript);
+            assert_eq!(sc.schemas[0].as_deref(), Some(agent::schema(true).as_str()));
+            assert_eq!(s.kind, "C");
+            assert_eq!(
+                (s.change_named, s.change_causal),
+                want,
+                "{pick:?} ({arm}): {s:?}"
+            );
+            assert!(!s.change_unknown || !s.change_named);
+            assert_eq!(s.rank, 1);
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     #[test]
     fn a_shuffle_is_a_seeded_permutation() {
         let cases: Vec<String> = (0..30).map(|i| format!("c{i}")).collect();
@@ -927,9 +1108,12 @@ mod tests {
             assert_eq!(sc.next, 3, "two tool calls and the forced step");
             assert_eq!(
                 sc.schemas[2].as_deref(),
-                Some(agent::answer_schema().as_str())
+                Some(agent::answer_schema(false).as_str())
             );
-            assert_eq!(sc.schemas[0].as_deref(), Some(agent::schema().as_str()));
+            assert_eq!(
+                sc.schemas[0].as_deref(),
+                Some(agent::schema(false).as_str())
+            );
             assert!(s.forced && r.unwrap().forced);
             if good {
                 assert_eq!((s.rank, s.protocol.as_deref()), (1, None), "{s:?}");
