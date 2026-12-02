@@ -117,7 +117,9 @@ fn usage(tool: &str) -> &'static str {
 pub fn system_prompt(steps: usize, len_s: u64, changes: bool) -> String {
     let changes_tool = if changes {
         "- {\"tool\":\"changes\",\"from\":600,\"to\":1080}: the changes made to the system's \
-Kubernetes objects in [from, to): object, op, field, and old -> new value, each with an id.\n"
+Kubernetes objects in [from, to): object, op, field, and old -> new value, each with an id. \
+To rest a hypothesis on a change, put the change's id in `grounds`: `quotes` are only for numbers \
+from window, compare, logs or traces.\n"
     } else {
         ""
     };
@@ -315,7 +317,7 @@ fn dispatch(world: &mut World, v: &serde_json::Value) -> Result<Option<String>, 
         "compare" => world.tool_compare(&s("series")?, n("at")?)?,
         "logs" => world.tool_logs(&s("service")?, n("from")?, n("to")?)?,
         "traces" => world.tool_traces(&s("service")?, n("from")?, n("to")?)?,
-        "changes" if world.has_changes() => world.tool_changes(n("from")?, n("to")?)?,
+        "changes" if world.offers_changes() => world.tool_changes(n("from")?, n("to")?)?,
         "hypothesise" => world.tool_hypothesise(
             &s("service")?,
             &s("claim").unwrap_or_default(),
@@ -339,7 +341,7 @@ pub struct Loop {
 pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) -> Run {
     let start = Instant::now();
     let mut r = Run::default();
-    let changes = world.has_changes();
+    let changes = world.offers_changes();
     let system = system_prompt(cfg.steps, world.raw.len_s, changes);
     let mut messages = vec![Message::user(first)];
     let mut seen = std::collections::BTreeSet::new();
@@ -505,6 +507,7 @@ mod tests {
         assert!(m7.contains("{\"tool\":\"changes\",\"from\":600,\"to\":1080}"));
         assert!(m7.contains("\"change\":\"…\""));
         assert!(m7.contains("lasts 3000 s"));
+        assert!(m7.contains("put the change's id in `grounds`"));
         let v: serde_json::Value = serde_json::from_str(&schema(true)).expect("JSON");
         assert_eq!(v["anyOf"].as_array().map(Vec::len), Some(TOOLS.len()));
         let a = Answer::of(&serde_json::json!({"ranking": [], "change": null}));

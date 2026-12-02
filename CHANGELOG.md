@@ -204,6 +204,19 @@ close. None of it moved in 1.21.
   Chaos Mesh, and no snapshot holds a Chaos Mesh object. Each change-caused case's own change is
   among its 6 to 10 changes, named like any other. The agent is wired to the tool before the
   pilot.
+- **GE-M7's testbed: the pilot, and the scored run frozen (RFC SMYSL-10 A20).** Six cases were
+  captured and run. At first the agent named the causal change in none of the change-caused
+  cases: it quoted a change's fields as numbers, and rule TQ's failure on them talked it out
+  of the right answer. One prompt sentence, saying that change ids go in a hypothesis's
+  grounds, and two scoring fixes later, it names the cause in 3 or 4 of 4. But arms (a) and (b)
+  choose alike, so G-6 is likely to read near 0. A new arm, (f), without the change tool, and
+  gate G-15 ask whether the change data helps at all. In the pilot, the root came first in all
+  4 change-caused cases with the tool, and in none without it. The 90 scored cases are fixed,
+  and the scored run is frozen.
+- **`gist_of` fits 30 tokens in any script.** A gist was cut at 64 characters, so one in
+  Chinese, at 3 bytes a character, could reach 32 tokens under `smysl/utf8-div4` and fail
+  `check` with `SMY-E022`. It is now also cut at 120 bytes. ASCII gists are unchanged. Found by
+  GE-M7's pilot on Train-Ticket's logs.
 
 ## 1.21.0 — 2026-11-25
 

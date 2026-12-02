@@ -207,6 +207,9 @@ pub struct World {
     pub known: BTreeMap<Uid, (Known, UnitCore)>,
     pub ledger: Option<Ledger>,
     pub written: Vec<Written>,
+    /// Arm (f) (RFC SMYSL-10 A20) sets it false: the case keeps its changes for scoring, and
+    /// the agent is not offered them.
+    pub changes_tool: bool,
 }
 
 /// A payload of text fields.
@@ -381,6 +384,7 @@ impl World {
             known: BTreeMap::new(),
             ledger: None,
             written: Vec::new(),
+            changes_tool: true,
         }
     }
 
@@ -772,6 +776,12 @@ impl World {
         !self.raw.changes.is_empty()
     }
 
+    /// The agent is offered `changes` and the answer's `change`: an M7-P5 case, in every arm
+    /// but (f).
+    pub fn offers_changes(&self) -> bool {
+        self.has_changes() && self.changes_tool
+    }
+
     /// The case's kind (RFC SMYSL-10 A10-7): `C` when the fault is one of the changes, `D` for
     /// a Chaos Mesh fault, and empty for a case without changes.
     pub fn kind(&self) -> &'static str {
@@ -784,10 +794,11 @@ impl World {
         }
     }
 
-    /// The causal change of a C case, as units (A10-11): the changes to the root's own object
-    /// from a minute before the injection to two after, without `/metadata/`, whose revision
-    /// annotation every rollout moves. One fault can be more than one unit: the memory limit
-    /// and its request, or an env entry's name and value. Naming any of them is naming it.
+    /// The causal change of a C case, as units (A10-11, A20): the changes to the root's own
+    /// object from a minute before the injection to two after. One fault can be more than one
+    /// unit: the memory limit and its request, an env entry's name and value, and the revision
+    /// annotation the same rollout moves. Naming any of them is naming it. A19-6 left the
+    /// annotation out; the pilot named it for the rollout it belongs to (A20).
     pub fn causal_changes(&self) -> Vec<Uid> {
         if self.kind() != "C" {
             return Vec::new();
@@ -797,7 +808,7 @@ impl World {
         self.raw
             .changes
             .iter()
-            .filter(|c| c.object.ends_with(&own) && !c.pointer.starts_with("/metadata/"))
+            .filter(|c| c.object.ends_with(&own))
             .filter(|c| c.at_ms + 60_000 >= inject && c.at_ms <= inject + 120_000)
             .map(|c| canonical_uid(&c.unit))
             .collect()

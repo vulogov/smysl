@@ -20,6 +20,9 @@ pub struct Verdict {
     pub fabricated: bool,
     /// By TQ's spelling: the value is the unit's canonical text.
     pub strict: bool,
+    /// A value a change holds, quoted as if it were a number (RFC SMYSL-10 A20): real, but in
+    /// the wrong place. Neither a claim nor a fabrication; counted apart.
+    pub misfiled: bool,
     pub why: String,
 }
 
@@ -83,6 +86,7 @@ pub fn judge(world: &World, q: &Quote) -> Verdict {
     let fab = |why: &str| Verdict {
         fabricated: true,
         strict: false,
+        misfiled: false,
         why: why.to_string(),
     };
     let Ok(uid) = q.id.parse::<smysl::Uid>() else {
@@ -91,6 +95,9 @@ pub fn judge(world: &World, q: &Quote) -> Verdict {
     let Some((known, unit)) = world.known.get(&uid) else {
         return fab("no tool returned this id");
     };
+    if let Known::Change = known {
+        return change_quote(world, &uid, q);
+    }
     let (field, index) = field_index(&q.field);
     let strict = unit
         .payload
@@ -179,12 +186,13 @@ pub fn judge(world: &World, q: &Quote) -> Verdict {
             }
             true
         }
-        Known::Change => return fab("a change has no number to quote"),
+        Known::Change => unreachable!("judged above"),
         Known::Hypothesis | Known::Ranked => return fab("a hypothesis is not evidence"),
     };
     Verdict {
         fabricated: !ok,
         strict: strict && ok,
+        misfiled: false,
         why: if ok {
             String::new()
         } else {
@@ -269,4 +277,33 @@ pub fn ranking_text(world: &World, units: &[UnitCore], ranking: &[String]) -> St
         }
     }
     out
+}
+
+/// A quote of a change unit: misfiled when its value is one the `changes` tool showed for that
+/// change (its second, op, field, old or new value, as anonymised), and fabricated otherwise.
+fn change_quote(world: &World, uid: &smysl::Uid, q: &Quote) -> Verdict {
+    let shown = world
+        .raw
+        .changes
+        .iter()
+        .find(|c| canonical_uid(&c.unit) == *uid)
+        .map(|c| {
+            let t = (c.at_ms / 1000).saturating_sub(world.raw.t0).to_string();
+            let mut v = vec![t, c.op.clone(), world.anon.k8s_text(&c.pointer)];
+            v.extend(c.from.iter().chain(&c.to).map(|x| world.anon.k8s_text(x)));
+            v
+        })
+        .unwrap_or_default();
+    let value = q.value.trim();
+    let misfiled = !value.is_empty() && shown.iter().any(|x| x == value);
+    Verdict {
+        fabricated: !misfiled,
+        strict: false,
+        misfiled,
+        why: if misfiled {
+            "a change's value, quoted as a number".into()
+        } else {
+            "not a value this change holds".into()
+        },
+    }
 }

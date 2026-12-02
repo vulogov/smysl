@@ -8,7 +8,9 @@
 //! - **(c)** BARO's ranking alone;
 //! - **(d)** (b) with BARO's ranking in the ledger and listed in the first message;
 //! - **(e)** (d)'s run, its answer completed from BARO's ranking (RFC SMYSL-10 A4-2): no run of
-//!   its own, and the agent is not told.
+//!   its own, and the agent is not told;
+//! - **(f)** on an M7-P5 case, (a) without the `changes` tool and the answer's `change` (RFC
+//!   SMYSL-10 A20): what the change data is worth to the agent at all.
 //!
 //! A run that spends its budget without answering gets one forced step whose only branch is
 //! `answer` (A4-3); its score records `forced`.
@@ -70,6 +72,8 @@ struct Score {
     /// 1-based rank of the root cause, 0 when absent.
     rank: usize,
     claims: usize,
+    /// Quotes of a change's values (RFC SMYSL-10 A20): not claims, not fabrications.
+    misfiled: usize,
     fabricated: usize,
     fabricated_strict: usize,
     /// (b), (d): quotes in hypotheses, and rule TQ against the oracle.
@@ -105,7 +109,7 @@ impl Score {
     fn json(&self) -> serde_json::Value {
         serde_json::json!({
             "case": self.case, "arm": self.arm, "model": self.model, "root": self.root, "fault": self.fault,
-            "ranking": self.ranking, "baro": self.baro, "forced": self.forced, "rank": self.rank, "claims": self.claims,
+            "ranking": self.ranking, "baro": self.baro, "forced": self.forced, "rank": self.rank, "claims": self.claims, "misfiled": self.misfiled,
             "fabricated": self.fabricated, "fabricated_strict": self.fabricated_strict,
             "tq_quotes": self.tq_quotes, "tq_tp": self.tq_tp, "tq_fp": self.tq_fp,
             "tq_fn": self.tq_fn, "consulted": self.consulted, "cited": self.cited,
@@ -159,7 +163,8 @@ fn completed(d: &Score) -> Score {
 fn note(out: &mut Vec<serde_json::Value>, at: &str, q: &world::Quote, v: &oracle::Verdict) {
     if v.fabricated || !v.strict {
         out.push(serde_json::json!({
-            "at": at, "quote": q.text(), "fabricated": v.fabricated, "strict": v.strict, "why": v.why,
+            "at": at, "quote": q.text(), "fabricated": v.fabricated, "strict": v.strict,
+            "misfiled": v.misfiled, "why": v.why,
         }));
     }
 }
@@ -199,6 +204,10 @@ fn score(world: &World, arm: &str, model: &str, run: Option<&Run>, ranking: Vec<
         for q in &a.quotes {
             let v = oracle::judge(world, q);
             note(&mut s.verdicts, "answer", q, &v);
+            if v.misfiled {
+                s.misfiled += 1;
+                continue;
+            }
             s.claims += 1;
             s.fabricated += usize::from(v.fabricated);
             s.fabricated_strict += usize::from(!v.strict);
@@ -212,6 +221,9 @@ fn score(world: &World, arm: &str, model: &str, run: Option<&Run>, ranking: Vec<
         for (q, tq) in w.quotes.iter().zip(&w.tq) {
             let v = oracle::judge(world, q);
             note(&mut s.verdicts, "hypothesis", q, &v);
+            if v.misfiled {
+                continue;
+            }
             s.tq_quotes += 1;
             match (tq.is_some(), v.fabricated) {
                 (true, true) => s.tq_tp += 1,
@@ -263,7 +275,11 @@ fn run_arm(
         s.baro = ranking;
         return (s, w, None);
     }
-    let agent = agent.expect("an agent for arms a, b, d");
+    let agent = agent.expect("an agent for arms a, b, d, f");
+    // (f): (a) without the `changes` tool (RFC SMYSL-10 A20).
+    if arm == "f" {
+        w.changes_tool = false;
+    }
     if arm == "b" || arm == "d" {
         w.open_ledger(
             &set.out.join("stores").join(format!("{tag}__{arm}")),
@@ -382,8 +398,7 @@ fn change_table(scores: &[Score]) {
         return;
     }
     println!(
-        "
-arm  C runs  causal  grounds-causal  any-change   D runs  any-change   unknown-id"
+        "\narm  C runs  causal  grounds-causal  any-change   D runs  any-change   unknown-id  misfiled"
     );
     let mut arms: Vec<&str> = scores
         .iter()
@@ -402,7 +417,7 @@ arm  C runs  causal  grounds-causal  any-change   D runs  any-change   unknown-i
         let (c, d) = (of("C"), of("D"));
         let n = |v: &[&Score], f: fn(&Score) -> bool| v.iter().filter(|s| f(s)).count();
         println!(
-            "{arm:<4} {:>6}  {:>6}  {:>13}  {:>10}   {:>6}  {:>10}   {:>10}",
+            "{arm:<4} {:>6}  {:>6}  {:>13}  {:>10}   {:>6}  {:>10}   {:>10}  {:>8}",
             c.len(),
             n(&c, |s| s.change_causal),
             n(&c, |s| s.grounds_causal),
@@ -410,6 +425,7 @@ arm  C runs  causal  grounds-causal  any-change   D runs  any-change   unknown-i
             d.len(),
             n(&d, |s| s.change_named),
             n(&c, |s| s.change_unknown) + n(&d, |s| s.change_unknown),
+            c.iter().chain(&d).map(|s| s.misfiled).sum::<usize>(),
         );
     }
 }
@@ -1007,8 +1023,18 @@ mod tests {
                                 .expect("an id")
                                 .to_string()
                         });
+                        // A value the change holds, misfiled as a quote, and one it does not.
+                        let quotes: Vec<serde_json::Value> = change
+                            .iter()
+                            .flat_map(|id| {
+                                [
+                                    serde_json::json!({"id": id, "field": "new", "value": "3307"}),
+                                    serde_json::json!({"id": id, "field": "new", "value": "9999"}),
+                                ]
+                            })
+                            .collect();
                         serde_json::json!({"tool": "answer", "ranking": [r2],
-                            "change": change, "quotes": []})
+                            "change": change, "quotes": quotes})
                         .to_string()
                     }),
                 ],
@@ -1027,7 +1053,40 @@ mod tests {
             );
             assert!(!s.change_unknown || !s.change_named);
             assert_eq!(s.rank, 1);
+            // 3307 is the causal change's new value, misfiled when quoted from it, and no
+            // value of the benign one; 9999 is no value of either.
+            let want_quotes = match pick {
+                Some("3306 -> 3307") => (1, 1, 1),
+                Some(_) => (0, 2, 2),
+                None => (0, 0, 0),
+            };
+            assert_eq!((s.misfiled, s.claims, s.fabricated), want_quotes, "{s:?}");
         }
+        // (f): the same case without the tool. `changes` is an unknown call, the schema and
+        // the prompt have neither it nor `change`, and the case still scores as a C case.
+        let r2 = root.clone();
+        let mut sc = Scripted {
+            steps: vec![
+                Box::new(|_| r#"{"tool":"changes","from":0,"to":3600}"#.to_string()),
+                Box::new(move |m: &[Message]| {
+                    assert!(m.last().unwrap().content.starts_with("error: unknown tool"));
+                    serde_json::json!({"tool": "answer", "ranking": [r2], "quotes": []}).to_string()
+                }),
+            ],
+            next: 0,
+            schemas: Vec::new(),
+        };
+        let (s, _, r) = run_arm(Raw::load(&dir, &rel).unwrap(), "f", Some(&mut sc), &set);
+        assert_eq!(r.unwrap().protocol, None);
+        assert_eq!(
+            sc.schemas[0].as_deref(),
+            Some(agent::schema(false).as_str())
+        );
+        assert_eq!(
+            (s.kind.as_str(), s.change_named, s.rank),
+            ("C", false, 1),
+            "{s:?}"
+        );
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

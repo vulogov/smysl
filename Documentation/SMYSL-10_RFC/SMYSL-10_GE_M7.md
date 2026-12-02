@@ -9,7 +9,8 @@ hour of load (A16); in the fault trials, 6 of 8 fault types are visible to reque
 memory falls below 2 GB in every case (A17); A18 amends the rule, the rollouts and the capture,
 and in the trials again all 8 fault types pass, and memory holds A18-4's fallback; the
 readiness probe, whose fault never reaches a request, is dropped (A18-13); exit 3, the leakage
-check, passes on the 8 trial cases (A19), and the pilot is next.
+check, passes on the 8 trial cases (A19). The pilot (A20) adds arm (f), without the change tool,
+and gate G-15, and freezes M7-P5c.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -1949,6 +1950,120 @@ and the answer's `change` field (A10-3), come before the pilot.
     20261128, and `testbed-pilot.txt` the pilot's 6, seeded 20261201 apart from them, as M7-P2's
     pilot was apart from the sample. `examples/ge_m7/testbed/plan.py` writes both. The DB port's
     roots come from the 21 reached services with a MySQL secret.
+
+### A20. M7-P5b, the pilot, and the freeze for M7-P5c (2026-12-02, frozen)
+
+The pilot ran `fixtures/ge_m7/testbed-pilot.txt`'s 6 cases (A19-6): 4 C, one per type, and 2
+D. It found a library bug, a prompt gap and two scoring gaps, and they are fixed below. With the
+fixes, the agent names the causal change in 3 or 4 of the 4 C cases. But (a) and (b) name the
+same change in all but one case, so G-6 is likely to read near 0. The pilot also suggests the
+question G-6 does not ask, which is whether the change data helps at all: without it, the agent
+put the root first in none of the C cases, and with it in all 4. A20 adds arm (f) and gate G-15
+for that question, and freezes the scored run.
+
+- **A20-1. Numbering.** This report and the freeze take A20, and the reading of G-6 and G-15
+  takes A21.
+- **A20-2. The capture.** The 6 cases ran from 17:20 to 23:33 MST on 2026-12-01, by
+  `examples/ge_m7/testbed/pilot.sh`, with nothing failed or retried.
+  - **Time.** Each case took 3,719 to 3,733 s, after a bring-up of 387 to 401 s.
+  - **Size.** 75 to 105 MiB a case after gzip. The DB-port case is the 75: its root serves
+    nothing after the fault.
+  - **Memory.** The lowest spare memory was 1,406 to 2,181 MiB. Nothing was killed or evicted,
+    so A18-4's bar holds.
+  - **Leakage** (A19-3): no leaks, fault words, Chaos Mesh objects or residue. Each C case's
+    change is among its 3 to 10 changes.
+
+  | # | Kind | Fault | Root | Changes |
+  |---|---|---|---|---|
+  | 0 | C | CPU limit, 500m → 100m | ts-rebook-service | 7 |
+  | 1 | C | memory limit, 189Mi, 70 % of 270 MiB | ts-execute-service | 10 |
+  | 2 | C | DB port, `SECURITY_MYSQL_PORT=3307` | ts-security-service | 10 |
+  | 3 | C | replicas 0 | ts-consign-service | 3 |
+  | 4 | D | CPU stress | ts-train-food-service | 3 |
+  | 5 | D | packet loss, 30 % | ts-inside-payment-service | 6 |
+- **A20-3. A library bug: gists in wide scripts.** `smysl::schemas::tel::gist_of` cut a gist at
+  64 characters. But `check` measures tokens as UTF-8 bytes over 4, and Train-Ticket's log
+  templates hold Chinese, at 3 bytes a character. So a template's gist could reach 32 tokens,
+  and (b)'s ledger refused the batch (`SMY-E022`). RE2's logs are ASCII and never reached it.
+  `gist_of` now also cuts at 120 bytes, which is 30 tokens. An ASCII gist is unchanged. The
+  first run stopped on it, and every run below is on the fixed library.
+- **A20-4. Run 1: A19-6's harness.** Arms (a), (b) and (c), at temperature 0.
+  - **No causal change named.** (a) and (b) named it in 0 of the 4 C cases.
+  - **The agent seldom used the tool.** It called `changes` in 1 of the 4 C cases in (a) and
+    2 in (b).
+  - **Where it did, it saw the change and passed it over.** On the CPU-limit case, (b) wrote a
+    hypothesis that the cut from 500m to 100m was the cause. It cited the change's fields
+    (`op`, `old`, `new`) as `quotes`, and rule TQ failed them, since a change holds no number
+    to quote. The agent read that as weak support and answered with another service.
+  - **Root accuracy was low.** The root was first in 1 of 6 runs in each arm. (c) had it in
+    its top 3 in 5 of 6.
+- **A20-5. The prompt's third sentence** (amends A10-10). The `changes` line gains one
+  sentence: "To rest a hypothesis on a change, put the change's id in `grounds`: `quotes` are
+  only for numbers from window, compare, logs or traces." Only a case with changes sees it.
+  A10-10 allows the pilot to change the sentences on the tool.
+- **A20-6. What G-6 counts as the causal change** (amends A19-6). The causal change is every
+  change unit on the root's own object from a minute before the injection to two after, now
+  including `/metadata/`. Run 2, with A20-5's sentence, named the root's own rollout at the
+  injection in all 4 C cases in both arms. In 2 of them the agent picked the rollout's revision
+  annotation, not the field that set the fault. That annotation is the same rollout, on the same
+  object and at the same snapshot, so it now counts as the cause. A benign rollout's annotation
+  is still on another object or at another time, so it counts as a wrong change.
+- **A20-7. A change's values in `quotes` are misfiled, not fabricated** (amends §5.4). With
+  A20-5's sentence, the agent still sometimes quoted a change's `old` or `new`. In run 2 that
+  made 5 of (a)'s 13 claims "fabricated", and 4 of (b)'s 10. Those values are real, but they are
+  in the wrong place. A quote of a change unit whose value is one the tool showed for that change
+  (its second, op, field, old or new value) is now **misfiled**. A misfiled quote is not a claim,
+  not a fabrication, and not in TQ's precision or recall, and it is reported apart. Any other
+  value quoted against a change is fabricated, as before.
+- **A20-8. Run 3: the frozen harness.** Arms (a), (b) and (f) (A20-9), with A20-5 to A20-7.
+
+  | Arm | Root first, C (4) | Root first, D (2) | Root in top 3 (6) | Causal change, C | A change named, D | Claims | Fabricated | Misfiled | Forced |
+  |---|---|---|---|---|---|---|---|---|---|
+  | (a) | 4 | 1 | 5 | 3 | 1 | 6 | 0 | 3 | 0 |
+  | (b) | 4 | 0 | 4 | 4 | 1 | 6 | 0 | 4 | 0 |
+  | (f) | 0 | 2 | 3 | — | — | 18 | 2 | 0 | 0 |
+  | (c), run 1 | 0 | 0 | 5 | — | — | — | — | — | — |
+
+  - **Protocol failures: none,** in all 42 agent runs of the three runs.
+  - **With the change tool, the root came first in every C case.** Without it, (f), in none.
+    (f) did better on the D cases, 2 of 2, against (a)'s 1 and (b)'s 0. In one D case both (a)
+    and (b) blamed a benign rollout from 7 minutes before the alert, on another service.
+  - **(a) and (b) chose alike.** They named the same change in 5 of 6 cases. On the DB-port
+    case, (a) named a benign change and (b) named the causal one.
+  - **Temperature 0 does not repeat.** In runs 2 and 3, (a)'s prompt was the same, yet on the
+    DB-port case it named the causal change in run 2 and a benign one in run 3. As A4-10 found,
+    replaying one order does not show the spread, and the scored run does not measure it.
+- **A20-9. Arm (f)** (amends A10-10). Arm (f) is (a) without the `changes` tool and without the
+  answer's `change`. Its prompt is A10-10's, less the `changes` line and the `change` field.
+  Everything else is (a)'s. It asks what A10-12 sets aside: whether the change data helps the
+  agent at all. (f) names no change by construction, so it is not in G-6 or G-13.
+- **A20-10. Gates for M7-P5c** (amends A10-11). Intervals as A10-11: paired by case, 10,000
+  case-resampled draws, seed 20261128.
+
+  | Gate | Statement | Fails means |
+  |---|---|---|
+  | **G-6** | As A10-11, with the causal change of A20-6 | As A10-11 |
+  | **G-13** | As A10-11 | As A10-11 |
+  | **G-14** | Protocol failures ≤ 2 % of agent runs: at most 5 of 270, over (a), (b) and (f) | As G-8 |
+  | **G-15** (the change data) | On the 60 C cases, (a) − (f) in the rate at which the root is first (AC@1): the lower end is above 0. It counts only if G-14 holds | The `changes` tool does not help an agent find the root service when a change caused the fault. The case for change units in an investigation then rests on G-6 alone |
+
+  Reported, not gated:
+  - (a) − (f) in AC@1 on the 30 D cases, since the pilot suggests that the change data can
+    cost accuracy when no change is the cause;
+  - (b) − (f) on the C cases, and AC@1, AC@3 and AC@5 per arm and kind;
+  - everything A10-11 reports, with misfiled quotes counted apart (A20-7).
+- **A20-11. The freeze.** The commit that records this text is the one M7-P5c runs at.
+  - **Cases.** `fixtures/ge_m7/testbed-cases.txt`, captured in its listed order by
+    `examples/ge_m7/testbed/case.py`, on the cluster, images and capture stack of A16 to A18.
+    A case that fails is captured once more from its start. A case that fails twice is
+    reported, and is left out of every gate.
+  - **Leakage.** `check-data --systems TT-M7` runs over all 90 before any agent run. A leak
+    stops the stage.
+  - **The run.** `qwen2.5:14b-instruct` through Ollama, 25 steps, the forced answer, a 32,768
+    token context, and arms (a), (b), (c) and (f), in that order for each case, in the listed
+    order of the cases.
+  - **Cost.** About 103 h of capture (A18-6), then 270 agent runs at about 95 s each, about 7 h.
+    Nothing is spent.
 
 ## 12. R1 (2026-11-25)
 
