@@ -661,7 +661,8 @@ impl World {
         for t in ts.iter().take(20) {
             let u = t.unit();
             let uid = canonical_uid(&u);
-            let shown: String = t.template.chars().take(160).collect();
+            let first: usize = t.template.chars().take(160).map(char::len_utf8).sum();
+            let shown = &t.template[..crate::case::cut_whole(&t.template, first)];
             out.push_str(&format!(
                 "  id={} count={} {shown}{}\n",
                 uid.canonical(),
@@ -747,7 +748,7 @@ impl World {
             .cloned()
             .collect();
         let mut out = format!(
-            "changes [{from}, {to}) s: {}; the first {}, in time order:\n",
+            "changes [{from}, {to}) s: {}; the first {}, earliest first:\n",
             all.len(),
             all.len().min(CHANGES)
         );

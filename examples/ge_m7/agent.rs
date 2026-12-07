@@ -392,10 +392,7 @@ pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) 
             }
         };
         if result.len() > CAP {
-            let mut cut = CAP;
-            while !result.is_char_boundary(cut) {
-                cut -= 1;
-            }
+            let cut = crate::case::cut_whole(&result, CAP);
             result.truncate(cut);
             result.push_str("\n… (cut at the result cap)");
             r.capped += 1;

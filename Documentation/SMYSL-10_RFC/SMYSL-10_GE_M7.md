@@ -10,7 +10,8 @@ memory falls below 2 GB in every case (A17); A18 amends the rule, the rollouts a
 and in the trials again all 8 fault types pass, and memory holds A18-4's fallback; the
 readiness probe, whose fault never reaches a request, is dropped (A18-13); exit 3, the leakage
 check, passes on the 8 trial cases (A19). The pilot (A20) adds arm (f), without the change tool,
-and gate G-15, and freezes M7-P5c.
+and gate G-15, and freezes M7-P5c. M7-P5c's 90 cases are captured; the leakage check found
+the harness's cut making the root's name, which A21-1 fixes before any agent run.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -2064,6 +2065,51 @@ for that question, and freezes the scored run.
     order of the cases.
   - **Cost.** About 103 h of capture (A18-6), then 270 agent runs at about 95 s each, about 7 h.
     Nothing is spent.
+
+### A21. M7-P5c: the capture, the cut, and the reading of G-6 and G-15 (2026-12-07)
+
+The 90 cases were captured at A20's commit. The leakage check then stopped the stage (A20-11):
+the harness's own cuts made the root's name. A21-1 fixes them before any agent run, and the
+runs take the commit that records it. The reading follows as it comes.
+
+- **A21-1. The cut** (amends A20-11's harness). `check-data` found 7 leaks, one in each
+  ts-order-service case, and none of them is in the data.
+  - **The logs tool.** It showed a template's first 160 characters, cut inside a token.
+    Hibernate's `select order0_.id as <*> order0_.account_id …` came out ending in a bare
+    `order`, a spelling of ts-order-service, made after the renaming ran (`order0_` is not
+    one, by §5.2's rule).
+  - **The `changes` tool.** Its header said `the first 10, in time order`. It said so in every
+    case, so it named nothing, but `order` is a spelling all the same. It now says `earliest
+    first`. The check stops at a case's first leak, which is why this one showed only after
+    the first was fixed.
+  - **The fix.** Both the template cut and the result cap (`CAP`) now end at a token boundary,
+    dropping the token they would split (`case::cut_whole`). A test cuts the template above at
+    every length and finds no leak.
+  - **The freeze.** As A20-11 says, with the harness at the commit that records this item.
+    `check-data` runs over all 90 again before any agent run.
+- **A21-2. The capture.** All 90 cases by `examples/ge_m7/testbed/case.py`, 2026-12-02 to
+  2026-12-07, at 3,702 to 3,733 s each, with 0 capture errors. Spare memory's minimum was
+  285 MiB, in case 60, and fell below 1 GiB in 51 of the 90, on every fault type; no case
+  failed by it.
+  - **An outage, not a failure.** At 00:00 MST on 2026-12-03, the machine's cleanup of
+    `/private/tmp` removed the testbed's files older than about 3 days, among them the
+    kubeconfig, `load.py` and the load generator's clone. Cases 14 to 89 then failed in
+    bring-up within seconds, each twice. Nothing was captured, so none of them counts as a
+    failed case. The files were restored from the commit, from the cluster and from
+    `train-ticket-auto-query` at `9d5bc2d` again, and the capture resumed from case 14.
+    The runner now refreshes the files' times before each case, and stops when two cases in
+    a row fail.
+  - **The load's flows.** Train-Ticket's booking flows, the ones through contacts, stop at
+    16:00 UTC, midnight in its Beijing time, and do not come back until the next reset. Three
+    cases spanned that minute: 36 lost the flows for its whole hour, 59 from 22 minutes before
+    its fault, and 82 from 12 minutes before. Their faults then fell where no load went, so
+    the case is not the one the script describes, and A20-11's rule for a failed case is
+    read to cover it. A case's load is now checked: contacts takes at least 300 requests
+    before the fault, at least 20 in its last 5 minutes, and cancel at least 150
+    (`testbed/health.py`). Cases 36, 59 and 82 failed it and were captured once more, away
+    from 16:00 UTC, and passed. All 90 pass it.
+  - **Flows that stop at the fault** (8 cases, among them the route, train and basic
+    services' C faults) are the fault: those services are on the flows' path.
 
 ## 12. R1 (2026-11-25)
 

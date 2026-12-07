@@ -204,6 +204,12 @@ close. None of it moved in 1.21.
   Chaos Mesh, and no snapshot holds a Chaos Mesh object. Each change-caused case's own change is
   among its 6 to 10 changes, named like any other. The agent is wired to the tool before the
   pilot.
+- **GE-M7's testbed: the scored cases captured, and a cut that named the root (RFC SMYSL-10
+  A21).** All 90 cases are captured. Three whose load stopped at Train-Ticket's midnight were
+  captured again. The leakage check then found that the logs tool, cutting a long template,
+  could turn `order0_` into `order`, the name of the service at fault. The `changes` tool's
+  header said "in time order". Cuts now end at a token boundary, and the header says "earliest
+  first".
 - **GE-M7's testbed: the pilot, and the scored run frozen (RFC SMYSL-10 A20).** Six cases were
   captured and run. At first the agent named the causal change in none of the change-caused
   cases: it quoted a change's fields as numbers, and rule TQ's failure on them talked it out

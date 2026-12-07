@@ -507,6 +507,31 @@ pub fn camel(tok: &str) -> Vec<&str> {
     out
 }
 
+fn tok_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-' || c == '_'
+}
+
+/// The byte length of `text` cut to at most `max` bytes at a token boundary (RFC SMYSL-10
+/// A21-1). A cut inside a token makes a new one, `order0_` cut to `order`, after the renaming
+/// ran; so the token the cut would split is dropped whole. A text that fits is not cut.
+pub fn cut_whole(text: &str, max: usize) -> usize {
+    if text.len() <= max {
+        return text.len();
+    }
+    let mut cut = max;
+    while !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let splits = |i: usize| {
+        text[..i].chars().next_back().is_some_and(tok_char)
+            && text[i..].chars().next().is_some_and(tok_char)
+    };
+    while cut > 0 && splits(cut) {
+        cut -= text[..cut].chars().next_back().map_or(1, char::len_utf8);
+    }
+    cut
+}
+
 fn tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
         .filter(|t| !t.is_empty())
@@ -621,6 +646,22 @@ pub fn list(system_dir: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_never_makes_a_token() {
+        // A21-1: M7-P5c's check found `order0_.id` cut to `order`, ts-order-service's name.
+        let t = "select order0_.id as <*> order0_.account_id";
+        let c = cut_whole(t, 30);
+        assert_eq!(&t[..c], "select order0_.id as <*> ");
+        let spell = vec!["order".to_string()];
+        for max in 0..=t.len() {
+            assert_eq!(leak(&t[..cut_whole(t, max)], &spell), None, "cut at {max}");
+        }
+        assert_eq!(cut_whole(t, t.len()), t.len());
+        assert_eq!(cut_whole("abc de", 5), 4);
+        assert_eq!(cut_whole("aé", 2), 1);
+        assert_eq!(cut_whole("abcdef", 3), 0);
+    }
 
     #[test]
     fn variants_cover_the_spellings_the_data_uses() {
