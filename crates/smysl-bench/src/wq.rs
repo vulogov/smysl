@@ -64,9 +64,9 @@ pub fn generate(claims: usize, seed: u64) -> Vec<Query> {
                 "find \"claim number {n}\"\nexpand ->grounds depth 2"
             )),
             3 => store(format!("find \"number {n}\"\nexpand ->rebuts depth 1")),
-            4 => store(format!("find \"scaling store\"\npack {b} tokens")),
+            4 => store(format!("find \"scaling store\"\nlimit 5\npack {b} tokens")),
             5 | 6 => library(format!("find \"{w}\"")),
-            7 => library(format!("find \"{w}\"\npack {b} tokens")),
+            7 => library(format!("find \"{w}\"\nlimit 5\npack {b} tokens")),
             8 => library(format!("find \"{w}\"\norder by salience descending")),
             _ => library(format!("find \"{w}\"\nlimit 20")),
         });
@@ -95,8 +95,14 @@ pub fn answer(text: &str, store: &Store, scope: &dyn Scope) -> Result<usize, Str
     Ok(r.answer.uids().len())
 }
 
-/// Run every query: over W-S's `store`, and over W-D's `library`. The answers' sizes, in order.
-pub fn run_all(q: &[Query], store: &Store, library: &Library) -> Vec<usize> {
+/// Run every query: over W-S's `store`, and over W-D's `library`. The answers' sizes, in order,
+/// or the first query that did not run.
+///
+/// `smysl bench` calls this once, untimed, before its passes, so a query the workload's size
+/// makes fail is an error it reports rather than a panic inside a timed pass. A `pack` over a
+/// whole find was one: at `--size m` the claims `find "scaling store"` matches oblige more than
+/// 500 tokens, so the packs bound their find with `limit 5` first: twenty already oblige 518.
+pub fn check_all(q: &[Query], store: &Store, library: &Library) -> Result<Vec<usize>, String> {
     let s = StoreScope::new("ws", store);
     let l = LibraryScope::new("wd", library);
     q.iter()
@@ -105,7 +111,12 @@ pub fn run_all(q: &[Query], store: &Store, library: &Library) -> Vec<usize> {
                 Over::Store => answer(&x.text, store, &s),
                 Over::Library => answer(&x.text, library.store(), &l),
             };
-            r.unwrap_or_else(|e| panic!("W-Q's query did not run: {:?}: {e}", x.text))
+            r.map_err(|e| format!("W-Q's query did not run: {:?}: {e}", x.text))
         })
         .collect()
+}
+
+/// [`check_all`], for a set already checked: a timed pass.
+pub fn run_all(q: &[Query], store: &Store, library: &Library) -> Vec<usize> {
+    check_all(q, store, library).unwrap_or_else(|e| panic!("{e}"))
 }

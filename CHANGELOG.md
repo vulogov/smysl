@@ -64,6 +64,14 @@ close. None of it moved in 1.21.
   `Result`: a library workload with no scratch directory is refused. Neither has been released.
 - `smysl_tel::readers::otlp::Export::records`: how many samples an export holds, without
   listing them.
+- **Fixed: W-Q failed at `--size m`.** Its packs took a whole find, whose claims oblige more than
+  the smallest budget, 500 tokens, once the store is large; `pack` declined and the bench
+  panicked. Each pack now bounds its find with `limit 5`, and the set runs at s, m and l. The
+  queries are checked once, untimed, before the passes, so a query that fails is an error
+  `smysl bench` reports. Found by PF-2's first run; W-Q's digest changes.
+- Rates under 100 a second print to three significant digits: `measure` at `--size m`, about
+  0.11 a second, printed `0/s`. Durations of 10 s or more print in seconds. The JSON is
+  unchanged.
 
 ### `smysl bench`: rates per stage on seeded workloads (RFC SMYSL-11 PF-P2)
 

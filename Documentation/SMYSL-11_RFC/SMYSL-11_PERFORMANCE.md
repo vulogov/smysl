@@ -4,8 +4,8 @@
 **Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
 the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
 PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
-the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), its digests across platforms
-waiting on CI. Written before the 1.22 release cut, which it
+the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its workloads
+(A2-7); PF-2's first run done (A2-8). Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -492,6 +492,18 @@ it never holds two.
   Not a baseline (§4.5).
 - **A2-6. PF-P3's exit.** Every stage but `model` is reported: `tests/cmd_bench.rs` runs every
   workload and requires each. PF-7 for the new workloads waits on `bench-smoke`.
+- **A2-7. PF-7 met for every workload.** `bench-smoke` at `944841b` gives each of the ten
+  workloads one digest on Linux, macOS and Windows (seed 11, size `s`): ledger `3bab871a…`,
+  check and pack `e45f474c…` (W-S's store), tel `2b7ea724…`, text `96792ae6…`, doc `d793c07d…`,
+  lib `173b22b5…`, query `d9d12999…`, measure `7171e49b…`, sign `5290c64e…`. W-Q changes after
+  this reading (A2-8), so its new digest is read again on the next `bench-smoke`.
+- **A2-8. W-Q failed at `m`, found by PF-2's first run.** Its packs took a whole find; at 10^4
+  claims the find's units oblige more than the smallest budget (518 tokens against 500), `pack`
+  declined, and the bench panicked. `bench-smoke` runs `s`, so CI could not see it. Each pack now
+  bounds its find with `limit 5` (twenty already oblige 518), and the set runs at `s`, `m` and
+  `l`. The set is checked once, untimed, before the passes, so a query that fails is an error the
+  command reports. PF-2's first run used the build with this fix; runs two and three use the same
+  binary.
 
 ## 10. R1 (2026-12-07)
 

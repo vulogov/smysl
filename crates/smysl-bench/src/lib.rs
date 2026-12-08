@@ -673,6 +673,7 @@ pub fn run(
             h.update(s.store.log_hash());
             h.update(&d.digest());
             h.update(&wq::digest(&q));
+            wq::check_all(&q, &s.store, &lib)?;
             let passes = timed(&mut |_| {
                 let (s, lib, q) = (Arc::clone(&s), Arc::clone(&lib), Arc::clone(&q));
                 Box::new(move || {
@@ -949,12 +950,12 @@ impl Results {
                     })
                     .unwrap_or_default();
                 o.push_str(&format!(
-                    "  {:<13} {:>14} {}/s  (min {:.0}, max {:.0}, cv {:.1} %){}{}{}\n",
+                    "  {:<13} {:>14} {}/s  (min {}, max {}, cv {:.1} %){}{}{}\n",
                     x.stage,
-                    format!("{:.0}", x.median),
+                    per_second(x.median),
                     x.unit,
-                    x.min,
-                    x.max,
+                    per_second(x.min),
+                    per_second(x.max),
                     x.cv * 100.0,
                     if x.unstable { "  UNSTABLE" } else { "" },
                     per_call,
@@ -966,18 +967,42 @@ impl Results {
     }
 }
 
+/// A rate, whole when it is 100 or more and to three significant digits below.
+///
+/// Whole numbers throughout read `measure` at `--size m`, about 0.11 a second, as `0/s`. The
+/// JSON always carries the rate unrounded.
+fn per_second(x: f64) -> String {
+    match x {
+        x if x >= 100.0 => format!("{x:.0}"),
+        x if x >= 10.0 => format!("{x:.1}"),
+        x if x >= 1.0 => format!("{x:.2}"),
+        x => format!("{x:.3}"),
+    }
+}
+
 /// Nanoseconds, in the unit that reads best.
 fn duration(ns: u64) -> String {
     match ns {
         0..=9_999 => format!("{ns} ns"),
         10_000..=9_999_999 => format!("{:.1} µs", ns as f64 / 1e3),
-        _ => format!("{:.1} ms", ns as f64 / 1e6),
+        10_000_000..=9_999_999_999 => format!("{:.1} ms", ns as f64 / 1e6),
+        _ => format!("{:.1} s", ns as f64 / 1e9),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rates_below_one_are_not_read_as_zero() {
+        assert_eq!(per_second(111_569.4), "111569");
+        assert_eq!(per_second(43.66), "43.7");
+        assert_eq!(per_second(5.2), "5.20");
+        assert_eq!(per_second(0.107664), "0.108");
+        assert_eq!(duration(42_949_672_959), "42.9 s");
+        assert_eq!(duration(805_306_367), "805.3 ms");
+    }
     use std::sync::atomic::AtomicU64;
 
     /// A clock that advances a microsecond every time it is read: deterministic, and enough to
