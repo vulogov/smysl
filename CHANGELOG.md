@@ -212,7 +212,8 @@ close. None of it moved in 1.21.
   grain 30 cases allow. The ledger also costs accuracy on change-caused faults (−0.17 in AC@1),
   and no agent arm put the root first in more than 4 of the 30 faults no change caused, where
   BARO has it in its top 3 in 27. Rule TQ's 15 warnings were all real fabrications, but the
-  ledger arm's fabrication rate is not lower (+0.024 [−0.056, +0.102]).
+  ledger arm's fabrication rate is not lower (+0.024 [−0.056, +0.102]). SMYSL-3 records the reading in
+  §26 and closes D-T12.
 - **GE-M7's testbed: the scored cases captured, and a cut that named the root (RFC SMYSL-10
   A21).** All 90 cases are captured. Three whose load stopped at Train-Ticket's midnight were
   captured again. The leakage check then found that the logs tool, cutting a long template,
