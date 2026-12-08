@@ -691,3 +691,30 @@ jobs:
           "$BUND2_BIN" --version
           cargo test -p smysl-bund --features store-redb
           cargo test --features bund --test cmd_bund
+
+  # `smysl bench` on the three platforms (RFC SMYSL-11 §4.5, PF-1). It is here to keep the
+  # command working, not to time anything: a shared runner times too noisily for a rate to mean
+  # anything (READINESS §6), so the rates are printed and dropped. The build is its own step,
+  # and the two minutes PF-1 allows are the bench's alone. The workloads' digests are printed so
+  # that PF-7, one seed one digest on every platform, can be read off the three logs.
+  bench-smoke:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: a release build of the CLI, not timed
+        run: cargo build --release --bin smysl
+      - name: smysl bench --size s, in under two minutes (PF-1)
+        shell: bash
+        timeout-minutes: 2
+        run: ./target/release/smysl bench --size s --noprogress --out bench-s.json
+      - name: the result is smysl-bench/1, and the digests
+        shell: bash
+        run: |
+          grep -q '"schema": "smysl-bench/1"' bench-s.json
+          grep -E '"(workload|digest)"' bench-s.json

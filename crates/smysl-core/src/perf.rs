@@ -22,7 +22,8 @@
 //! [`Meter::begin`]'s ticket is opaque to the caller, who only hands it back.
 
 use std::cell::RefCell;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 /// An operation smysl performs, each with one unit of work (RFC SMYSL-11 §3).
 #[non_exhaustive]
@@ -117,6 +118,10 @@ pub trait Meter: Send + Sync {
     fn begin(&self, stage: Stage) -> u64;
     /// The operation `ticket` names ends.
     fn end(&self, stage: Stage, ticket: u64);
+    /// What this thread has told the meter, made visible to every thread. [`observe`] calls
+    /// it as its scope ends; a meter that buffers per thread, as [`Recorder`] does, flushes
+    /// here. The default does nothing.
+    fn flush(&self) {}
 }
 
 thread_local! {
@@ -124,7 +129,8 @@ thread_local! {
 }
 
 /// Runs `f` with `meter` hearing about the work it does on this thread, and puts back
-/// whatever was there before, also when `f` panics (RFC SMYSL-11 §5.2).
+/// whatever was there before, also when `f` panics (RFC SMYSL-11 §5.2). As the scope ends the
+/// meter is told to [`Meter::flush`], so what `f` did is visible from any thread.
 ///
 /// A scope, not a setting: nothing outside `f`, and no other thread, sees the meter. A
 /// library thread doing a scope's work carries it with [`current`] and `observe`.
@@ -133,7 +139,10 @@ pub fn observe<R>(meter: Arc<dyn Meter>, f: impl FnOnce() -> R) -> R {
     impl Drop for Restore {
         fn drop(&mut self) {
             let prev = self.0.take();
-            CURRENT.with(|c| *c.borrow_mut() = prev);
+            let mine = CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), prev));
+            if let Some(m) = mine {
+                m.flush();
+            }
         }
     }
     let _restore = Restore(CURRENT.with(|c| c.borrow_mut().replace(meter)));
@@ -229,6 +238,7 @@ struct Lane {
     ops: u64,
     in_flight: u64,
     max_ns: u64,
+    busy_ns: u64,
     hist: Box<[u64; BUCKETS]>,
     slots: Vec<Slot>,
 }
@@ -241,6 +251,7 @@ impl Lane {
             ops: 0,
             in_flight: 0,
             max_ns: 0,
+            busy_ns: 0,
             hist: Box::new([0; BUCKETS]),
             slots: vec![Slot::empty(); SLOTS],
         }
@@ -309,6 +320,10 @@ pub struct StageStats {
     /// Latency since the start, and the longest operation.
     pub latency_all: Latency,
     pub max_ns: u64,
+    /// Nanoseconds inside the stage's ended operations, summed. Inclusive, as latency is (RFC
+    /// SMYSL-11 §3): time in a stage nested inside another is in both. `units` over it is the
+    /// stage's own rate, apart from the time spent outside it.
+    pub busy_ns: u64,
 }
 
 /// A copy of a [`Recorder`]'s figures, for every stage that has done anything.
@@ -329,11 +344,160 @@ impl Snapshot {
 /// The clock a [`Recorder`] is given: nanoseconds from a fixed origin, never decreasing.
 pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
+/// How often a thread's counts reach the recorder while it works: every eighth of a second.
+const TICK: u64 = NS / 8;
+/// How many [`Meter::done`] calls in a row, inside an operation, may reuse the thread's last
+/// clock reading: a bound for a span that never ends on this thread.
+const UNCLOCKED: u32 = 64;
+
 /// A [`Meter`] that keeps totals, sliding-window rates and latency histograms per stage.
+///
+/// **Per-thread counters.** Each thread counts into its own buffer, with no lock and no
+/// atomic; the buffer reaches the recorder's figures when the thread's clock passes the next
+/// eighth of a second, when an [`observe`] scope over the recorder ends, when the thread
+/// begins a [`Stage::Model`] operation (a wait that may be long), when it takes a
+/// [`Recorder::snapshot`] itself, and when it exits. A snapshot from another thread, taken
+/// while the work runs, can be an eighth of a second behind a thread that keeps working, and
+/// behind an idle thread by what it did since its last tick; once the scope has ended it is
+/// exact (RFC SMYSL-11 §5.2).
 pub struct Recorder {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
     clock: Clock,
-    start: Mutex<u64>,
+    start: AtomicU64,
+    /// Bumped by [`Recorder::reset`]: a buffer filled before it is dropped, not added.
+    generation: AtomicU64,
     lanes: Vec<Mutex<Lane>>,
+}
+
+impl Inner {
+    fn now(&self) -> u64 {
+        (self.clock)().saturating_sub(self.start.load(Ordering::Acquire))
+    }
+
+    fn lane(&self, stage: Stage) -> MutexGuard<'_, Lane> {
+        self.lanes[stage.index()]
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// One stage's counts on one thread since its buffer last reached the recorder.
+#[derive(Default)]
+struct Pending {
+    units: u64,
+    bytes: u64,
+    ops: u64,
+    in_flight: i64,
+    max_ns: u64,
+    busy_ns: u64,
+    /// Allocated on the first operation that ends, and kept, zeroed, after.
+    hist: Option<Box<[u64; BUCKETS]>>,
+    dirty: bool,
+}
+
+/// A thread's counts for one recorder.
+struct Buffer {
+    /// Holding the allocation keeps its address from being reused, so the address names the
+    /// recorder for as long as the buffer lives.
+    owner: Weak<Inner>,
+    generation: u64,
+    tick: u64,
+    /// The last clock reading on this thread, and how many counts have reused it.
+    t_last: u64,
+    unclocked: u32,
+    /// Operations of this recorder begun on this thread and not yet ended here.
+    open: u32,
+    stages: Vec<Pending>,
+}
+
+impl Buffer {
+    fn new(inner: &Arc<Inner>) -> Buffer {
+        Buffer {
+            owner: Arc::downgrade(inner),
+            generation: inner.generation.load(Ordering::Acquire),
+            tick: u64::MAX,
+            t_last: 0,
+            unclocked: UNCLOCKED,
+            open: 0,
+            stages: Stage::ALL.iter().map(|_| Pending::default()).collect(),
+        }
+    }
+
+    /// Moves to the tick `t` falls in, flushing what was counted in the one before. After a
+    /// reset, what was counted before it is dropped first, so the event about to be counted
+    /// is kept.
+    fn at(&mut self, inner: &Inner, t: u64) {
+        if inner.generation.load(Ordering::Acquire) != self.generation {
+            self.flush(inner);
+        }
+        let tick = t / TICK;
+        if tick != self.tick {
+            self.flush(inner);
+            self.tick = tick;
+        }
+    }
+
+    fn flush(&mut self, inner: &Inner) {
+        let generation = inner.generation.load(Ordering::Acquire);
+        let keep = generation == self.generation;
+        self.generation = generation;
+        let second = self.tick.saturating_mul(TICK) / NS;
+        for (i, p) in self.stages.iter_mut().enumerate() {
+            if !p.dirty {
+                continue;
+            }
+            if keep {
+                let mut l = inner.lane(Stage::ALL[i]);
+                l.units += p.units;
+                l.bytes += p.bytes;
+                l.ops += p.ops;
+                l.in_flight = l.in_flight.saturating_add_signed(p.in_flight);
+                l.max_ns = l.max_ns.max(p.max_ns);
+                l.busy_ns = l.busy_ns.saturating_add(p.busy_ns);
+                if let Some(h) = &p.hist {
+                    for (a, b) in l.hist.iter_mut().zip(h.iter()) {
+                        *a += b;
+                    }
+                }
+                let s = l.slot(second);
+                s.units += p.units;
+                s.bytes += p.bytes;
+                s.ops += p.ops;
+                if let Some(h) = &p.hist {
+                    if p.ops > 0 {
+                        let sh = s.hist.get_or_insert_with(|| Box::new([0; BUCKETS]));
+                        for (a, b) in sh.iter_mut().zip(h.iter()) {
+                            *a += b;
+                        }
+                    }
+                }
+            }
+            let hist = p.hist.take().map(|mut h| {
+                h.fill(0);
+                h
+            });
+            *p = Pending {
+                hist,
+                ..Pending::default()
+            };
+        }
+    }
+}
+
+impl Drop for Buffer {
+    /// A thread exiting, or a buffer pruned: what it holds reaches a live recorder.
+    fn drop(&mut self) {
+        if let Some(inner) = self.owner.upgrade() {
+            self.flush(&inner);
+        }
+    }
+}
+
+thread_local! {
+    static BUFFERS: RefCell<Vec<Buffer>> = const { RefCell::new(Vec::new()) };
 }
 
 impl Recorder {
@@ -341,38 +505,68 @@ impl Recorder {
     pub fn new(clock: Clock) -> Recorder {
         let start = clock();
         Recorder {
-            clock,
-            start: Mutex::new(start),
-            lanes: Stage::ALL.iter().map(|_| Mutex::new(Lane::new())).collect(),
+            inner: Arc::new(Inner {
+                clock,
+                start: AtomicU64::new(start),
+                generation: AtomicU64::new(0),
+                lanes: Stage::ALL.iter().map(|_| Mutex::new(Lane::new())).collect(),
+            }),
         }
     }
 
-    fn now(&self) -> (u64, u64) {
-        let start = *self.start.lock().unwrap_or_else(|e| e.into_inner());
-        let t = (self.clock)().saturating_sub(start);
-        (t, t / NS)
+    /// Runs `f` on this thread's buffer for this recorder, made if there is none. `None`
+    /// when the thread's buffers cannot be reached: the thread is exiting, or a clock called
+    /// back into the meter.
+    fn with_buffer<R>(&self, f: impl FnOnce(&mut Buffer, &Inner) -> R) -> Option<R> {
+        let me = Arc::as_ptr(&self.inner);
+        BUFFERS
+            .try_with(|b| {
+                let mut v = b.try_borrow_mut().ok()?;
+                let i = match v.iter().position(|b| Weak::as_ptr(&b.owner) == me) {
+                    Some(i) => i,
+                    None => {
+                        // Drop the buffers of recorders gone, then add this one's.
+                        v.retain(|b| b.owner.strong_count() > 0);
+                        v.push(Buffer::new(&self.inner));
+                        v.len() - 1
+                    }
+                };
+                if i != 0 {
+                    v.swap(0, i);
+                }
+                Some(f(&mut v[0], &self.inner))
+            })
+            .ok()
+            .flatten()
     }
 
-    fn lane(&self, stage: Stage) -> std::sync::MutexGuard<'_, Lane> {
-        self.lanes[stage.index()]
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+    /// This thread's counts for this recorder, added to its figures now.
+    fn flush_here(&self) {
+        self.with_buffer(|b, inner| b.flush(inner));
     }
 
-    /// Zero every figure and start the clock again.
+    /// Zero every figure and start the clock again. Counts other threads hold and have not
+    /// yet flushed are dropped when they flush.
     pub fn reset(&self) {
-        *self.start.lock().unwrap_or_else(|e| e.into_inner()) = (self.clock)();
-        for l in &self.lanes {
+        let inner = &self.inner;
+        inner.start.store((inner.clock)(), Ordering::Release);
+        inner.generation.fetch_add(1, Ordering::AcqRel);
+        for l in &inner.lanes {
             *l.lock().unwrap_or_else(|e| e.into_inner()) = Lane::new();
         }
+        self.flush_here();
     }
 
-    /// A copy of every figure, for the stages that have done anything.
+    /// A copy of every figure, for the stages that have done anything. This thread's own
+    /// counts are in it; another thread's, as [`Recorder`] says.
     pub fn snapshot(&self) -> Snapshot {
-        let (now, second) = self.now();
+        self.flush_here();
+        let inner = &self.inner;
+        let now = inner.now();
+        let second = now / NS;
         let mut stages = Vec::new();
         for &stage in &Stage::ALL {
-            let l = self.lane(stage).clone_figures();
+            let l = inner.lane(stage).clone_figures();
             if l.units == 0 && l.ops == 0 && l.in_flight == 0 {
                 continue;
             }
@@ -414,11 +608,55 @@ impl Recorder {
                 latency: lat,
                 latency_all: latency(&l.hist),
                 max_ns: l.max_ns,
+                busy_ns: l.busy_ns,
             });
         }
         Snapshot {
             elapsed_ns: now,
             stages,
+        }
+    }
+
+    /// Counts one event at `stage` into this thread's buffer, or, when the buffer cannot be
+    /// reached, straight into the recorder's figures under its lock. `open` is +1 for an
+    /// operation begun, -1 for one ended.
+    ///
+    /// With no time `t` the event is a count, which only needs the tick it falls in. Inside
+    /// an operation (one of this recorder's spans open on this thread) it reuses the thread's
+    /// latest clock reading, which that operation's begin, or a nested one's, took: the count
+    /// lands in the second the operation was in, never outside it (RFC SMYSL-11 A1-4: fewer
+    /// clock reads). Outside one, or after a reset, it reads the clock.
+    fn count(&self, stage: Stage, t: Option<u64>, open: i32, f: impl Fn(&mut Pending)) {
+        let buffered = self.with_buffer(|b, inner| {
+            b.open = b.open.saturating_add_signed(open);
+            let t = match t {
+                None if b.open > 0
+                    && b.unclocked < UNCLOCKED
+                    && b.generation == inner.generation.load(Ordering::Acquire) =>
+                {
+                    b.unclocked += 1;
+                    b.t_last
+                }
+                t => {
+                    let t = t.unwrap_or_else(|| inner.now());
+                    b.t_last = t;
+                    b.unclocked = 0;
+                    t
+                }
+            };
+            b.at(inner, t);
+            let p = &mut b.stages[stage.index()];
+            p.dirty = true;
+            f(p);
+        });
+        if buffered.is_none() {
+            let t = t.unwrap_or_else(|| self.inner.now());
+            let mut b = Buffer::new(&self.inner);
+            b.tick = t / TICK;
+            let p = &mut b.stages[stage.index()];
+            p.dirty = true;
+            f(p);
+            b.flush(&self.inner);
         }
     }
 }
@@ -431,6 +669,7 @@ impl Lane {
             ops: self.ops,
             in_flight: self.in_flight,
             max_ns: self.max_ns,
+            busy_ns: self.busy_ns,
             hist: self.hist.clone(),
             slots: self.slots.clone(),
         }
@@ -439,33 +678,36 @@ impl Lane {
 
 impl Meter for Recorder {
     fn done(&self, stage: Stage, units: u64, bytes: u64) {
-        let (_, second) = self.now();
-        let mut l = self.lane(stage);
-        l.units += units;
-        l.bytes += bytes;
-        let s = l.slot(second);
-        s.units += units;
-        s.bytes += bytes;
+        self.count(stage, None, 0, |p| {
+            p.units += units;
+            p.bytes += bytes;
+        });
     }
 
     fn begin(&self, stage: Stage) -> u64 {
-        let (t, _) = self.now();
-        self.lane(stage).in_flight += 1;
+        let t = self.inner.now();
+        self.count(stage, Some(t), 1, |p| p.in_flight += 1);
+        if stage == Stage::Model {
+            self.flush_here();
+        }
         t
     }
 
     fn end(&self, stage: Stage, ticket: u64) {
-        let (t, second) = self.now();
+        let t = self.inner.now();
         let ns = t.saturating_sub(ticket);
         let b = bucket(ns);
-        let mut l = self.lane(stage);
-        l.in_flight = l.in_flight.saturating_sub(1);
-        l.ops += 1;
-        l.max_ns = l.max_ns.max(ns);
-        l.hist[b] += 1;
-        let s = l.slot(second);
-        s.ops += 1;
-        s.hist.get_or_insert_with(|| Box::new([0; BUCKETS]))[b] += 1;
+        self.count(stage, Some(t), -1, |p| {
+            p.in_flight -= 1;
+            p.ops += 1;
+            p.max_ns = p.max_ns.max(ns);
+            p.busy_ns = p.busy_ns.saturating_add(ns);
+            p.hist.get_or_insert_with(|| Box::new([0; BUCKETS]))[b] += 1;
+        });
+    }
+
+    fn flush(&self) {
+        self.flush_here();
     }
 }
 
@@ -514,6 +756,111 @@ mod tests {
         }));
         assert!(caught.is_err());
         assert!(current().is_none());
+    }
+
+    #[test]
+    fn another_threads_counts_arrive_by_its_tick_and_its_scope_end() {
+        let (t, r) = manual();
+        let r = Arc::new(r);
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (said, heard) = std::sync::mpsc::channel::<()>();
+        let worker = {
+            let r = r.clone();
+            let t = t.clone();
+            std::thread::spawn(move || {
+                observe(r, || {
+                    done(Stage::Append, 5, 0);
+                    said.send(()).unwrap();
+                    wait.recv().unwrap();
+                    // The next tick: the first one's counts reach the recorder.
+                    t.store(TICK, Ordering::SeqCst);
+                    done(Stage::Append, 7, 0);
+                    said.send(()).unwrap();
+                    wait.recv().unwrap();
+                    done(Stage::Append, 11, 0);
+                });
+            })
+        };
+        let units = |r: &Recorder| r.snapshot().stage(Stage::Append).map_or(0, |s| s.units);
+        heard.recv().unwrap();
+        assert_eq!(units(&r), 0, "still in the worker's buffer");
+        go.send(()).unwrap();
+        heard.recv().unwrap();
+        assert_eq!(units(&r), 5, "the first tick flushed");
+        go.send(()).unwrap();
+        worker.join().unwrap();
+        assert_eq!(units(&r), 23, "the scope's end flushed the rest");
+    }
+
+    #[test]
+    fn a_model_wait_shows_at_once_and_a_reset_drops_what_was_held() {
+        let (t, r) = manual();
+        let r = Arc::new(r);
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (said, heard) = std::sync::mpsc::channel::<()>();
+        let worker = {
+            let r = r.clone();
+            std::thread::spawn(move || {
+                observe(r, || {
+                    done(Stage::Query, 3, 0);
+                    let _call = span(Stage::Model);
+                    said.send(()).unwrap();
+                    wait.recv().unwrap();
+                    done(Stage::Query, 100, 0);
+                    said.send(()).unwrap();
+                    wait.recv().unwrap();
+                });
+            })
+        };
+        heard.recv().unwrap();
+        let s = r.snapshot();
+        assert_eq!(s.stage(Stage::Query).map(|q| q.units), Some(3));
+        assert_eq!(s.stage(Stage::Model).map(|m| m.in_flight), Some(1));
+        go.send(()).unwrap();
+        heard.recv().unwrap();
+        // The worker holds 100 query units; a reset now drops them when they flush.
+        t.store(3 * NS, Ordering::SeqCst);
+        r.reset();
+        go.send(()).unwrap();
+        worker.join().unwrap();
+        let s = r.snapshot();
+        assert!(s.stage(Stage::Query).is_none(), "{s:?}");
+        // The model call ended after the reset, and counts.
+        assert_eq!(
+            s.stage(Stage::Model).map(|m| (m.ops, m.in_flight)),
+            Some((1, 0))
+        );
+    }
+
+    #[test]
+    fn a_count_inside_an_operation_lands_in_its_second() {
+        let (t, r) = manual();
+        let k = r.begin(Stage::Pack);
+        // The clock moves on, but a count inside the operation reuses its begin's reading.
+        t.store(5 * NS, Ordering::SeqCst);
+        r.done(Stage::Pack, 4, 0);
+        r.end(Stage::Pack, k);
+        // Outside any operation a count reads the clock: second 5.
+        r.done(Stage::Pack, 6, 0);
+        t.store(5 * NS + NS / 2, Ordering::SeqCst);
+        let s = r.snapshot();
+        let p = s.stage(Stage::Pack).expect("pack");
+        assert_eq!(p.units, 10);
+        // The current half second holds the 6 only; the 4 are in second 0, which the 10 s
+        // window, the recorder's 5.5 s of life, covers.
+        assert!((p.rate[0] - 12.0).abs() < 1e-9, "{:?}", p.rate);
+        assert!((p.rate[1] - 10.0 / 5.5).abs() < 1e-9, "{:?}", p.rate);
+    }
+
+    #[test]
+    fn a_recorder_gone_takes_its_counts_with_it() {
+        for n in 1..=50u64 {
+            let (_, r) = manual();
+            r.done(Stage::Sign, n, 0);
+            assert_eq!(r.snapshot().stage(Stage::Sign).map(|s| s.units), Some(n));
+            r.done(Stage::Sign, 1000, 0); // held in this thread's buffer as `r` drops
+        }
+        BUFFERS.with(|b| assert!(b.borrow().len() <= 1, "gone recorders' buffers pruned"));
     }
 
     #[test]
@@ -576,6 +923,8 @@ mod tests {
         let q = r.snapshot();
         let q = q.stage(Stage::Query).expect("queries");
         assert_eq!((q.ops, q.in_flight, q.max_ns), (100, 1, 100_000));
+        // 1 µs + 2 µs + … + 100 µs, the open one not counted.
+        assert_eq!(q.busy_ns, 1000 * 100 * 101 / 2);
         // 1 µs to 100 µs evenly: p50 about 50 µs, p99 about 99 µs, never below.
         assert!(
             (50_000..=62_500).contains(&q.latency_all.p50_ns),

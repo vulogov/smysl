@@ -21,62 +21,15 @@
 use std::time::Instant;
 
 use smysl_check::{check, CheckOptions};
-use smysl_core::{
-    canonical_uid, KernelType, Record, RelKind, Relation, SourceKind, SourceRef, Status, Uid,
-    UnitCoreBuilder,
-};
 use smysl_graph::Store;
 
-/// A store with real depth and fan-out.
-///
-/// Each claim grounds on its predecessor and on one seven back, so the graph is neither a
-/// chain (no fan-out) nor a star (no depth). Both shapes would understate the cost of a walk.
-/// Deliberately the same generator as `smysl-pack` and `smysl-graph` use, so the three
-/// measurements are comparable.
+/// W-S (RFC SMYSL-11 §4.2) at `n` claims, from the one generator `smysl bench` uses, so a ratio
+/// here and a per-call time there are measured on the same store (PF-6). Its claims are the
+/// shape this test always had: each grounded on its predecessor and on one seven back, so the
+/// graph is neither a chain (no fan-out) nor a star (no depth), and a rebuttal every ten. Beside
+/// them, a tenth as many telemetry windows (at least 16, at most 960).
 fn store(n: usize) -> Store {
-    let mut records: Vec<Record> = Vec::new();
-    let mut uids: Vec<Uid> = Vec::new();
-
-    let base = UnitCoreBuilder::new(
-        KernelType::Evidence,
-        "a baseline reading for the scaling measurement",
-        Status::Measured,
-    )
-    .source(SourceRef::new(SourceKind::Metric, "m"))
-    .build()
-    .unwrap();
-    uids.push(canonical_uid(&base));
-    records.push(Record::Unit(base));
-
-    for i in 0..n {
-        let grounds: Vec<Uid> = if i < 7 {
-            vec![uids[0]]
-        } else {
-            vec![uids[i], uids[i - 6]]
-        };
-        let core = UnitCoreBuilder::new(
-            KernelType::Claim,
-            format!("generated claim number {i} in the scaling store"),
-            Status::Inferred,
-        )
-        .grounds(grounds)
-        .build()
-        .unwrap();
-        uids.push(canonical_uid(&core));
-        records.push(Record::Unit(core));
-    }
-
-    // A rebuttal every ten units, so rule R has something to travel along.
-    for i in (0..n).step_by(10) {
-        if i + 5 < uids.len() {
-            records.push(Record::Relation(Relation::new(
-                RelKind::Rebuts,
-                uids[i + 5],
-                uids[i],
-            )));
-        }
-    }
-    Store::from_records(records)
+    smysl_bench::ws::store(n, smysl_bench::ws::DEFAULT_SEED).store
 }
 
 /// Median of five, so one scheduling hiccup does not become the number.

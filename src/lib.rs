@@ -481,6 +481,12 @@ pub use smysl_lsp as lsp;
 #[cfg(feature = "sign")]
 pub use smysl_sign as sign;
 
+/// Benchmark workloads and their runner (RFC SMYSL-11, Part A): W-S, a seeded store, and the
+/// ledger step, `check` and `pack` over it, timed by a clock the caller passes in. Pure. Behind
+/// `bench`, which `cli` turns on; `smysl bench` is the command.
+#[cfg(feature = "bench")]
+pub use smysl_bench as bench;
+
 /// The crate version, as a convenience for embedders recording provenance.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

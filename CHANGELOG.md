@@ -34,6 +34,32 @@ sizing residual on German, the Ollama arm's model size; questions still unread, 
 name the store does not write, GE-T7 on a thousand real works, and the ones only people can
 close. None of it moved in 1.21.
 
+### `smysl bench`: rates per stage on seeded workloads (RFC SMYSL-11 PF-P2)
+
+- **`smysl bench`** times the ledger step, `check` and `pack` on W-S, a seeded store, and
+  reports a rate per stage: the median of `--repeats` passes after an untimed one, with its
+  spread, the workload's digest and the machine's fingerprint (CPU, cores, memory, OS, compiler,
+  commit, features, profile). `--json` prints it as `smysl-bench/1`, `--out FILE` writes it, and
+  a debug build refuses. On the development machine (M5 Pro) the ledger step, a hypothesis with
+  two numeric quotes built, appended and verified by rule TQ, runs at 116,000 a second at
+  10,000 claims, and 102,000 at 100,000.
+- **`smysl-bench`**, a pure crate reached as `smysl::bench`: the clock is passed in, as a
+  `Recorder`'s is, and `check-purity` bans one in its source. The `check` and `pack` scaling tests
+  now time the same W-S, and `pack`'s ladder reaches 16,000 units.
+- **`Recorder` keeps busy time** per stage (`StageStats::busy_ns`), so a part of the ledger step
+  has a rate of its own; `ledger.claim` gains a span.
+- **Per-thread counters.** A `Recorder` now counts on each thread into a buffer of its own,
+  with no lock, flushed every eighth of a second, as an `observe` scope ends and on that
+  thread's snapshot; a count inside an operation reuses the thread's last clock reading. A
+  snapshot from another thread mid-run may lag by an eighth of a second, and is exact once the
+  scope ends. `Meter` gains `flush()`, with a default that does nothing, and `observe` calls it.
+  Observing the ledger step now costs 1.4 to 1.9 % (was 2.8 to 3.2 %), within PF-3's 2 %.
+- **Two gates read short of their line.** A live
+  program's 10 s rate is 6 to 7 % below the bench's, all of it the program copying its store
+  between passes (+0.6 % with that counted), against PF-5's 5 %. Per-doubling ratios agree with
+  the scaling tests within 10 % at 7 of 8 points (PF-6). RFC SMYSL-11 A1 has the numbers.
+- `bench-smoke`, a CI job, runs `--size s` on Linux, macOS and Windows.
+
 ### `smysl::perf`: live performance data (RFC SMYSL-11 PF-P1)
 
 - **A meter for a scope.** `perf::observe(meter, || …)` installs a `Meter` for one closure on

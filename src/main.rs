@@ -7,6 +7,8 @@
 //! SM-P0 declares the full command surface of §23 and reports, per command, the phase
 //! that wires it up. Commands are wired only once their library API has stabilised.
 
+#[cfg(feature = "bench")]
+mod bench;
 mod progress;
 #[cfg(feature = "sign")]
 mod sign;
@@ -202,6 +204,7 @@ const COMMANDS: &[Cmd] = &[
     Cmd { name: "sign",      about: "Sign a store's attestations by a key's agent",          purity: Purity::Pure,  phase: "SG-P3"  , impure_when: None , forms: NO_DOCUMENT },
     Cmd { name: "verify",    about: "Verify a store's signatures against a key file",         purity: Purity::Pure,  phase: "SG-P3"  , impure_when: None , forms: NO_DOCUMENT },
     Cmd { name: "keys",      about: "List, add, revoke and rotate the key file's keys; check a store's signatures against it", purity: Purity::Pure,  phase: "TR-P3"  , impure_when: None , forms: NO_DOCUMENT },
+    Cmd { name: "bench",     about: "Rates per stage on seeded workloads, for this machine", purity: Purity::Pure,  phase: "PF-P2"  , impure_when: None , forms: NO_DOCUMENT },
 ];
 
 fn cli() -> Command {
@@ -2614,6 +2617,60 @@ fn cli() -> Command {
                         .long("log-file")
                         .value_name("PATH")
                         .help("Log here instead of stderr"),
+                ),
+            "bench" => sub
+                .after_help(
+                    "Generates seeded workloads and reports a rate per stage: the median of \
+                     --repeats timed passes after one untimed, with its spread, a rate whose CV \
+                     is above 10 % marked unstable, the workload's digest and this machine's \
+                     fingerprint (RFC SMYSL-11 §4). A debug build refuses. Writes no store; \
+                     the table goes to stdout, or the JSON (smysl-bench/1) with --json, and --out \
+                     writes the JSON to a file too.",
+                )
+                .arg(
+                    Arg::new("workload")
+                        .long("workload")
+                        .value_name("W")
+                        .value_parser(["all", "ledger", "check", "pack"])
+                        .default_value("all")
+                        .help("What runs: the ledger step, check or pack, each on W-S, or all"),
+                )
+                .arg(
+                    Arg::new("size")
+                        .long("size")
+                        .value_name("S")
+                        .value_parser(["s", "m", "l"])
+                        .default_value("s")
+                        .help("W-S at 10^3, 10^4 or 10^5 claims"),
+                )
+                .arg(
+                    Arg::new("claims")
+                        .long("claims")
+                        .value_name("N")
+                        .value_parser(clap::value_parser!(usize))
+                        .help("W-S at N claims instead of the size's, for a scaling ladder"),
+                )
+                .arg(
+                    Arg::new("repeats")
+                        .long("repeats")
+                        .value_name("N")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("5")
+                        .help("Timed passes after the untimed one"),
+                )
+                .arg(
+                    Arg::new("seed")
+                        .long("seed")
+                        .value_name("S")
+                        .value_parser(clap::value_parser!(u64))
+                        .default_value("11")
+                        .help("The workloads' seed: one seed, one digest"),
+                )
+                .arg(
+                    Arg::new("out")
+                        .long("out")
+                        .value_name("FILE")
+                        .help("Also write the result to FILE as JSON (smysl-bench/1)"),
                 ),
             "keygen" => sub
                 .after_help(
@@ -13597,6 +13654,15 @@ fn sign_verify_args(cmd: Command) -> Command {
 #[cfg(feature = "sign")]
 use sign::{cmd_keygen, cmd_keys, cmd_sign, cmd_verify};
 
+#[cfg(feature = "bench")]
+use bench::cmd_bench;
+
+#[cfg(not(feature = "bench"))]
+fn cmd_bench(_m: &ArgMatches, _global: &ArgMatches) -> ExitCode {
+    eprintln!("smysl bench: this build has no benchmarks (build with --features bench)");
+    ExitCode::Usage
+}
+
 #[cfg(not(feature = "sign"))]
 fn no_sign(cmd: &str) -> ExitCode {
     eprintln!("smysl {cmd}: this build has no signatures (build with --features sign)");
@@ -13961,6 +14027,7 @@ fn main() -> ProcExitCode {
         "sign" => cmd_sign(sub, &matches),
         "verify" => cmd_verify(sub, &matches),
         "keys" => cmd_keys(sub, &matches),
+        "bench" => cmd_bench(sub, &matches),
         _ => {
             // Unreachable while every command in `COMMANDS` has an arm above, which
             // `command_table_matches_section_23` enforces. Kept as the honest answer if one
@@ -19990,7 +20057,7 @@ mod tests {
     /// reconcile, not a miscount.
     #[test]
     fn command_table_matches_section_23() {
-        assert_eq!(COMMANDS.len(), 45);
+        assert_eq!(COMMANDS.len(), 46);
         let names: Vec<&str> = COMMANDS.iter().map(|c| c.name).collect();
         assert_eq!(
             names,
@@ -20039,7 +20106,8 @@ mod tests {
                 "keygen",
                 "sign",
                 "verify",
-                "keys"
+                "keys",
+                "bench"
             ]
         );
     }
@@ -20138,11 +20206,14 @@ mod tests {
         for c in COMMANDS {
             // Six phase vocabularies, one per RFC with commands: `SM-P*` is SMYSL-1's
             // delivery plan, `TX-P*` is SMYSL-2.4's, `TL-P*` is SMYSL-3's, `BQ-P*` is
-            // SMYSL-4's, `LS-P*` is SMYSL-6's and `SG-P*` is SMYSL-7's. A release number is
-            // the seventh form, for a command that arrived outside any plan.
-            let phase = ["SM-P", "TX-P", "TL-P", "BQ-P", "LS-P", "SG-P", "TR-P"]
-                .iter()
-                .any(|p| c.phase.starts_with(p));
+            // SMYSL-4's, `LS-P*` is SMYSL-6's, `SG-P*` is SMYSL-7's, `TR-P*` SMYSL-8's and
+            // `PF-P*` SMYSL-11's. A release number is the other form, for a command that
+            // arrived outside any plan.
+            let phase = [
+                "SM-P", "TX-P", "TL-P", "BQ-P", "LS-P", "SG-P", "TR-P", "PF-P",
+            ]
+            .iter()
+            .any(|p| c.phase.starts_with(p));
             let cycle = c
                 .phase
                 .split('.')

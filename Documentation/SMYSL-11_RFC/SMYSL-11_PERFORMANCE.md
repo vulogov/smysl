@@ -2,7 +2,8 @@
 
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
-the text below is amended to match. PF-P1 in progress on `perf/smysl-11`. Written before the
+the text below is amended to match. PF-P1 done; PF-P2 built (A1), with PF-3 met after
+per-thread counters (A1-4), PF-5 and PF-6 read and each short of its line, PF-1 waiting on CI. Written before the
 1.22 release cut, which it blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -106,9 +107,11 @@ document analysis checks at every finding) are reported as their own rate on W-D
 ### 4.1 What runs
 
 ```
-smysl bench [--workload all|tel|text|doc|lib|ledger|check|query|sign] [--size s|m|l]
-            [--repeats 5] [--json FILE] [--against BASELINE] [--seed S]
+smysl bench [--workload all|tel|text|doc|lib|ledger|check|pack|query|sign] [--size s|m|l]
+            [--claims N] [--repeats 5] [--out FILE] [--json] [--against BASELINE] [--seed S]
 ```
+
+`--json` is the CLI's global flag: the JSON goes to stdout in place of the table (A1-2).
 
 Each workload is generated from a seed, so two runs of one seed process the same bytes, and
 the workload's BLAKE3 digest is in the result to prove it. The sizes are chosen so `s` runs in
@@ -231,9 +234,13 @@ it never holds two.
   the ingest journal's) carries it: `current()` on the way in, `observe` inside.
 - **The `Recorder`** is in the core too, because it reads no clock: it is given one, a
   function returning nanoseconds (`Clock`). The facade's `perf::monotonic()` is the one it
-  offers, built on `Instant`; the facade is not under the clock bans. Each stage has its own
-  lock, so two stages never contend; whether one stage's lock costs too much on a hot path is
-  PF-3's to say, and per-thread counters are the change if it does.
+  offers, built on `Instant`; the facade is not under the clock bans. Each thread counts into
+  a buffer of its own, with no lock, and the buffer reaches the recorder's figures (a lock per
+  stage) every eighth of a second, as a scope ends (`Meter::flush`, which `observe` calls), on
+  a model call's begin, and on a snapshot taken on that thread; a count inside an operation
+  reuses the thread's last clock reading. A snapshot from another thread mid-run can lag by an
+  eighth of a second; after the scope, it is exact. (Amended by A1-4: the draft had a lock per
+  stage on every call, and PF-3 found it too dear.)
 - **Call sites** are one line each, at the boundaries §3 names, never inside an inner loop.
   A stage reports its units in batches where its natural unit is small: a reader reports
   every 1,024 records, not each one.
@@ -294,7 +301,83 @@ it never holds two.
 
 ## 9. Amendments
 
-None yet.
+### A1. PF-P2: `smysl bench` built, and three gates read (2026-12-08)
+
+- **A1-1. What was built.** `crates/smysl-bench`, pure and on `check-purity`'s list, with a
+  clock, environment, file and generator ban (A2 as a check): W-S (`ws::store`), the ledger step
+  (`ws::ledger_step`), the runner (`run`, given a `Clock`) and `smysl-bench/1` (`Results::to_json`).
+  The facade's `bench` feature, in `cli`, re-exports it as `smysl::bench`; `smysl bench` is
+  `src/bench.rs`, which refuses a debug build, reads the clock and the machine, and draws the
+  bars. A `build.rs` records the compiler and the commit, the commit only when the facade is the
+  checkout's top level. `bench-smoke` runs `--size s` on Linux, macOS and Windows. The
+  `scaling.rs` tests of `smysl-check` and `smysl-pack` time W-S from the same generator.
+  `Recorder` gains `busy_ns` per stage, so a part's own rate is its units over its own time, and
+  `ledger.claim` gains a span.
+- **A1-2. Where the build differs from the text** (amends §4.1, §4.2):
+  - `--json FILE` collided with the CLI's global `--json` (machine-readable stdout). `--json`
+    prints `smysl-bench/1` in place of the table, and `--out FILE` writes it.
+  - `pack` is a workload, and `--claims N` sets W-S's size outside the three: PF-6 needs both.
+  - W-S keeps the scaling tests' claims unchanged, so their history stays comparable; the seed
+    draws what has randomness, the telemetry: eight series of an hour at 1 s, a tenth as many
+    exact windows as claims (16 to 960), and which windows each step quotes. The claims carry
+    no payload field, which `bench-scaling.py`'s did.
+  - `check` and `pack` time as many calls a pass as make it 200 ms, fixed by the warm-up.
+- **A1-3. Rates on the development machine** (Apple M5 Pro, 18 cores, 24 GiB; release; seed 11;
+  not a baseline, which waits for the cut, §4.5):
+
+  | Size | Ledger steps/s | `ledger.claim`/s | `append` records/s | `ledger.quote`/s | `check` a call | `pack` a call | Wall |
+  |---|---|---|---|---|---|---|---|
+  | s (1,110 units) | 123,527 | 901,226 | 453,645 | 1,246,803 | 0.49 ms | 0.92 ms | 0.8 s |
+  | m (10,970) | 115,623 | 960,322 | 410,119 | 1,094,256 | 6.8 ms | 11.5 ms | 2.1 s |
+  | l (100,970) | 102,480 | 978,898 | 340,348 | 1,031,271 | 110 ms | 158 ms | 9.2 s |
+
+  Every CV is under 4 %. The sizes run far faster than §4.1 planned (`m` "about a minute");
+  W-S alone is quick, and the other workloads are PF-P3's.
+- **A1-4. PF-3, met after per-thread counters.** On the ledger step at `m`, observed and
+  unobserved alternating in one process, 42 passes each, the first build cost **+3.24 %,
+  +2.76 % and +2.97 %** in three runs, against 2 %. A step makes about seven meter calls
+  (`ledger.claim`'s span and count, `append`'s span and count, `ledger.quote`'s span and two
+  counts), each then two locks and a clock read: about 270 ns of an 8.4 µs step. §5.2 named
+  the remedy, per-thread counters or fewer clock reads, and the author chose it; both are
+  built (§5.2 as amended):
+  - Each thread counts into its own buffer, unlocked, flushed to the per-stage lanes when the
+    thread's clock passes an eighth of a second, when an `observe` scope ends (`Meter::flush`,
+    a new trait method whose default does nothing), when a `model` operation begins, on the
+    thread's own snapshot, and at thread exit. A reset drops counts held from before it.
+  - A count inside an operation reuses the thread's last clock reading (the operation's begin
+    or a nested end), so it lands in a second the operation was in; outside one, it reads the
+    clock. On this machine a clock read is 16 ns and an uncontended lock 4.6 ns, so the clock
+    reads were most of the cost.
+
+  With both, five runs: **+1.65, +1.52, +1.50, +1.41 and +1.85 %**, median +1.52 %. The bench's
+  rates are unchanged in kind: a pass's snapshot is taken after its scope ends, so it is exact.
+  (Three runs taken while a system crash reporter held a core read −1.11, −2.76 and +2.57 %;
+  they are noise and are not counted. `oko_ledger`'s attempt in PF-P1 could not resolve 2 % at
+  its 20 % noise; this one can.)
+- **A1-5. PF-5, not met as stated; the two instruments agree.** A program running the ledger
+  step at `m` for 13 s, pass after pass on a fresh copy of the store, read **−6.3 % and −7.1 %**
+  below the bench (106,785 against 114,975 steps/s). Between passes it copies the store (2.7 ms)
+  and drops the grown one (4.5 ms), 7.2 ms against an 87 ms pass, which the program's wall clock
+  holds and the bench's timed passes do not. With that setup added, the bench's rate is 106,168:
+  **+0.6 %** from the live one. The gap is the test program's own work, not a difference in
+  measurement; the gate as written counts it. `tests/agreement.rs` prints both.
+- **A1-6. PF-6, met at 7 of 8 doublings.** Per-call time from 1k to 16k claims, five runs of
+  each instrument, median ratios per doubling:
+
+  | Doubling to | `check` bench | `check` scaling | Δ | `pack` bench | `pack` scaling | Δ |
+  |---|---|---|---|---|---|---|
+  | 2k | 2.29 | 2.10 | +8.8 % | 2.25 | 2.03 | **+10.9 %** |
+  | 4k | 2.20 | 2.07 | +6.4 % | 1.93 | 1.86 | +4.1 % |
+  | 8k | 2.30 | 2.13 | +8.0 % | 2.30 | 2.32 | −0.9 % |
+  | 16k | 2.13 | 2.26 | −5.6 % | 2.12 | 2.19 | −3.2 % |
+
+  The bench's ratios spread ±0.03 across runs, the test's ±0.2. The miss is at the smallest
+  size, and the bench reads higher at the first doubling in both stages: the test times one
+  sub-millisecond call (median of 5, 0.53 ms for `check` at 1k against the bench's 0.45 ms over
+  113 warm calls), so its 1k is slow and its first ratio low. Both say what READINESS §6 says:
+  `check` and `pack` are linear, at 2.1 to 2.3 a doubling (`check` at 16k: 11 ms).
+- **A1-7. PF-1** is read from `bench-smoke`'s first run; **PF-7** (one digest on all three
+  platforms) can be read off the same logs, though its phase is PF-P3.
 
 ## 10. R1 (2026-12-07)
 

@@ -2326,6 +2326,7 @@ dependencies = [
  "clap",
  "getrandom 0.3.4",
  "serde_json",
+ "smysl-bench",
  "smysl-bund",
  "smysl-check",
  "smysl-core",
@@ -2350,6 +2351,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "smysl-bench"
+version = "1.22.0"
+dependencies = [
+ "blake3",
+ "smysl-check",
+ "smysl-core",
+ "smysl-graph",
+ "smysl-pack",
+ "smysl-series",
+ "smysl-tel",
+]
+
+[[package]]
 name = "smysl-bund"
 version = "1.22.0"
 dependencies = [
@@ -2364,6 +2378,7 @@ dependencies = [
 name = "smysl-check"
 version = "1.22.0"
 dependencies = [
+ "smysl-bench",
  "smysl-core",
  "smysl-graph",
  "smysl-text",
@@ -2482,6 +2497,7 @@ dependencies = [
 name = "smysl-pack"
 version = "1.22.0"
 dependencies = [
+ "smysl-bench",
  "smysl-core",
  "smysl-graph",
 ]

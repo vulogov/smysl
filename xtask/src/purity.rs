@@ -203,6 +203,11 @@ const PURE_CRATES: &[&str] = &[
     // `CRATE_SYMBOLS` bans a generator, a clock and the environment, because a signature that
     // drew from any of them would not be the deterministic one RFC 8032 specifies.
     "smysl-sign",
+    // Benchmark workloads and their runner (RFC SMYSL-11 §2, G2 and G7). Pure: a workload is
+    // generated from a seed, and the runner times it with the clock its caller passes in, so
+    // the CLI reads the clock and the machine. `CRATE_SYMBOLS` bans a clock, the environment,
+    // files and a generator, which is A2's "clocks and randomness are passed in" made a check.
+    "smysl-bench",
 ];
 
 /// Symbols forbidden in one pure crate's source beyond [`FORBIDDEN_SYMBOLS`], each list with
@@ -274,6 +279,17 @@ const CRATE_SYMBOLS: &[(&str, &[&str])] = &[
             "Instant",
             "std::env",
             "std::fs",
+        ],
+    ),
+    (
+        "smysl-bench",
+        &[
+            "Instant",
+            "SystemTime",
+            "std::env",
+            "std::fs",
+            "thread_rng",
+            "getrandom",
         ],
     ),
 ];

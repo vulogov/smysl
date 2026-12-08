@@ -40,6 +40,7 @@ smysl-series   = { path = "crates/smysl-series",   version = "1.22.0" }
 smysl-bund     = { path = "crates/smysl-bund",     version = "1.22.0" }
 smysl-lsp      = { path = "crates/smysl-lsp",      version = "1.22.0" }
 smysl-sign     = { path = "crates/smysl-sign",     version = "1.22.0" }
+smysl-bench    = { path = "crates/smysl-bench",    version = "1.22.0" }
 
 # `pure` keeps the C SIMD backend out of the build: zero C in the core path (§13).
 blake3                = { version = "1", default-features = false, features = ["std", "pure"] }
@@ -265,6 +266,9 @@ cli       = [
     # dependencies are already in the tree, and a command that only exists in some builds of
     # the CLI is a command nobody's script can rely on.
     "tel",
+    # `smysl bench` (RFC SMYSL-11 §4): a pure crate over crates `cli` already has, so it costs
+    # this tree one crate. In `cli` for `tel`'s reason: every stock binary can measure itself.
+    "bench",
 ]
 # `dep:getrandom` is here and not in `smysl-text`, and the reason is the whole shape of
 # pseudonymisation (SMYSL-2.4 §3.2): the key under `<library>/secrets/pseudonym.key` is
@@ -304,6 +308,9 @@ lsp       = ["dep:smysl-lsp", "cli"]
 # Detached attestation signatures (RFC SMYSL-7), reached as `smysl::sign`. Pure Rust Ed25519;
 # no C compiler. `keygen`, `sign` and `verify`, and the `--sign` flags, are the CLI's (SG-P3).
 sign      = ["dep:smysl-sign"]
+# Benchmark workloads and their runner (RFC SMYSL-11), reached as `smysl::bench`; `smysl bench`
+# is the CLI's. Pure: the caller passes the clock, as `perf::monotonic()`.
+bench     = ["dep:smysl-bench"]
 # The substrate index's backing store (SMYSL-2.4 §3.8). Off by default, and the default is the
 # decision rather than an oversight: it puts `redb` in the tree of a binary that runs perfectly
 # well without it, and what it buys shows up on a corpus large enough for 1.1 KB a unit to
@@ -373,6 +380,8 @@ smysl-bund     = { workspace = true, optional = true }
 smysl-lsp      = { workspace = true, optional = true }
 # Detached attestation signatures (RFC SMYSL-7), for `smysl::sign`.
 smysl-sign     = { workspace = true, optional = true }
+# Benchmark workloads (RFC SMYSL-11), for `smysl bench`.
+smysl-bench    = { workspace = true, optional = true }
 smysl-thread   = { workspace = true }
 smysl-render   = { workspace = true }
 smysl-provider = { workspace = true, optional = true }

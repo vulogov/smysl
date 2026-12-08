@@ -1,0 +1,28 @@
+[package]
+name        = "smysl-bench"
+description = "smysl's benchmark workloads and runner (RFC SMYSL-11): seeded stores, the ledger step, rates per stage"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+authors.workspace      = true
+repository.workspace   = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+# A pure crate (RFC SMYSL-11 §2, G2 and G7): the workloads are generated from a seed, and the
+# runner times them with a clock its caller passes in, the one a `Recorder` is given. It reads no
+# clock, file or environment of its own; the CLI does, and adds the machine's fingerprint. On
+# `xtask check-purity`'s pure list.
+[features]
+default = []
+
+[dependencies]
+smysl-core   = { workspace = true }
+smysl-graph  = { workspace = true }
+smysl-check  = { workspace = true }
+smysl-pack   = { workspace = true }
+smysl-series = { workspace = true }
+smysl-tel    = { workspace = true }
+blake3       = { workspace = true }

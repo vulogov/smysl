@@ -1464,6 +1464,33 @@ rewritten whole, through a temporary file and a rename, keeping its permissions;
 its leading `#` lines would be lost, so that is refused without `--rewrite`, naming the line
 (RFC SMYSL-8 §6).
 
+#section("bench")
+
+*Rates per stage on seeded workloads, for this machine.* Pure · PF-P2.
+
+#dtable(
+  (auto, auto, 1fr),
+  (
+    ([Flag], [Value], [Meaning]),
+    ([`--workload`], [`all|ledger|check|pack`], [What runs, each on W-S, a seeded store; `all` by default.]),
+    ([`--size`], [`s|m|l`], [W-S at 10#super[3], 10#super[4] or 10#super[5] claims; `s` by default.]),
+    ([`--claims`], [`N`], [W-S at `N` claims instead, for a scaling ladder.]),
+    ([`--repeats`], [`N`], [Timed passes after the untimed one; 5 by default.]),
+    ([`--seed`], [`S`], [The workloads' seed; 11 by default. One seed, one digest.]),
+    ([`--out`], [`FILE`], [Also write the result to `FILE` as JSON, schema `smysl-bench/1`.]),
+  ),
+)
+
+`ledger` times the ledger step: a hypothesis with two numeric quotes and two grounds is built,
+appended with its `explains` edge, and its quotes verified by rule TQ, reported as ledger steps a
+second with each part's own rate beside it (RFC SMYSL-11 §3). `check` and `pack` time calls over
+the store, as many to a pass as make it 200 ms, and report the time of one. Each rate is the
+median of the timed passes, with its minimum, maximum and coefficient of variation; one above
+10 % is marked `UNSTABLE`. The table goes to stdout, or the JSON with `--json`, and every result
+carries the workload's BLAKE3 digest and the machine's fingerprint: CPU, cores, memory, OS,
+compiler, commit, features and build profile. Rates from two machines are not comparable. A
+debug build refuses, exit 2; nothing is written but `--out`.
+
 // ═══════════════════════════════════════════════════════════════════════
 // Appendix B — Full Diagnostic Code Reference
 // ═══════════════════════════════════════════════════════════════════════

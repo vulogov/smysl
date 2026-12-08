@@ -1272,3 +1272,28 @@ keys       --shard
 keys       --rewrite
 keys       --seed-check
 keys       --help
+bench      --config
+bench      --workload
+bench      [possible values: all, ledger, check, pack]
+bench      --store
+bench      --size
+bench      [possible values: s, m, l]
+bench      --claims
+bench      --output
+bench      --format
+bench      [possible values: surface, cbor, pack]
+bench      --repeats
+bench      --seed
+bench      --strict
+bench      --offline
+bench      --out
+bench      --no-color
+bench      --noprogress
+bench      --json
+bench      --quiet
+bench      --verbose
+bench      --backend
+bench      [possible values: memory, redb]
+bench      --shard
+bench      --seed-check
+bench      --help

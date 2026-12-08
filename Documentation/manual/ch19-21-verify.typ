@@ -1305,10 +1305,10 @@ cannot promise anything about.
 ```
 xtask check-purity (rules A, B)
   dependency tree (--no-default-features): 37 crates, none forbidden
-  pure crates: 14 checked, at default features and at --all-features
-  source scan: 311 files, 7 symbols, and 38 more in smysl-measure, smysl-tel, smysl-series, smysl-sign
+  pure crates: 15 checked, at default features and at --all-features
+  source scan: 313 files, 7 symbols, and 44 more in smysl-measure, smysl-tel, smysl-series, smysl-sign, smysl-bench
   pure modules: 1 directory, 5 files
-  rule A: 3 CLI files reach only the facade
+  rule A: 4 CLI files reach only the facade
 ok
 ```
 ]

@@ -23,3 +23,8 @@ branch-and-bound = []
 [dependencies]
 smysl-core  = { workspace = true }
 smysl-graph = { workspace = true }
+
+[dev-dependencies]
+# W-S, the store the scaling test times, from the generator `smysl bench` uses (RFC SMYSL-11
+# PF-6). A path only, so publishing drops it: `smysl-bench` depends on this crate.
+smysl-bench = { path = "../smysl-bench" }
