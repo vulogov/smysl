@@ -54,10 +54,13 @@ close. None of it moved in 1.21.
   snapshot from another thread mid-run may lag by an eighth of a second, and is exact once the
   scope ends. `Meter` gains `flush()`, with a default that does nothing, and `observe` calls it.
   Observing the ledger step now costs 1.4 to 1.9 % (was 2.8 to 3.2 %), within PF-3's 2 %.
-- **Two gates read short of their line.** A live
-  program's 10 s rate is 6 to 7 % below the bench's, all of it the program copying its store
-  between passes (+0.6 % with that counted), against PF-5's 5 %. Per-doubling ratios agree with
-  the scaling tests within 10 % at 7 of 8 points (PF-6). RFC SMYSL-11 A1 has the numbers.
+- **Every PF-P2 gate met.** Unobserved, the ledger step is within the noise of the commit
+  before the call sites (−1.0 %, 95 % interval −1.7 to +0.3 %: PF-3's second half). A live
+  program's 10 s rate is within 2 % of the bench's (PF-5, reworded: the program does only the
+  measured work, its store copies on other threads; it read 6 to 7 % low when it copied on
+  the observed one). Per-doubling ratios agree with the scaling tests within 4 % at all 8
+  points (PF-6), now that those tests time each size over 50 ms of warm calls, not one cold
+  call. RFC SMYSL-11 A1 has the numbers.
 - `bench-smoke`, a CI job, runs `--size s` on Linux, macOS and Windows: about 2 s on each,
   with one digest per workload on all three (PF-1 and PF-7 met).
 

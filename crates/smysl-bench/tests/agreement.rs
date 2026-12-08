@@ -1,5 +1,6 @@
-//! PF-5 (RFC SMYSL-11 §6): the rate a running program reads from its own recorder over 10 s, and
-//! the rate `smysl bench` reports, on the same workload, differ by at most 5 %.
+//! PF-5 (RFC SMYSL-11 §6, as A1-8 rewords it): a running program doing only the measured work
+//! reads, from its own recorder over 10 s, a rate within 5 % of the one `smysl bench` reports
+//! on the same workload.
 //!
 //! ```text
 //! cargo test -p smysl-bench --release --test agreement -- --ignored --nocapture
@@ -7,13 +8,15 @@
 //!
 //! The running program does what an embedder would: it installs a `Recorder` for its whole run
 //! and keeps working, here the ledger step on W-S at size `m`, pass after pass, each pass on a
-//! fresh copy of the store as the bench's are. After 13 s it reads `ledger.claim`'s rate over the
-//! last 10 s, one claim a step. The bench's figure is its headline, ledger steps a second.
-//! The copy between passes is in the program's wall time and not in the bench's, so the two
-//! differ by at least its share; that is part of what the gate measures.
+//! fresh copy of the store as the bench's are. The copies are made, and the grown stores
+//! dropped, on two other threads, so the observed thread's 10 s hold the measured work and a
+//! channel's hand-over, as the bench's timed passes do. (The first build copied on the observed
+//! thread, and read 6 to 7 % low for it: A1-5.) After 13 s it reads `ledger.claim`'s rate over
+//! the last 10 s, one claim a step. The bench's figure is its headline, ledger steps a second.
 //!
 //! `#[ignore]`: a measurement on the release machine, not a gate CI can hold.
 
+use std::sync::mpsc::{channel, sync_channel};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -32,15 +35,23 @@ fn the_live_rate_agrees_with_the_bench() {
     let w = ws::store(claims, ws::DEFAULT_SEED);
     let steps = w.steps(claims);
 
+    // Fresh copies made ahead on one thread, grown stores dropped on another.
+    let (fresh_tx, fresh) = sync_channel(2);
+    let (grown, grown_rx) = channel::<smysl_graph::Store>();
+    let base = w.store.clone();
+    let maker = std::thread::spawn(move || while fresh_tx.send(base.clone()).is_ok() {});
+    let dropper = std::thread::spawn(move || grown_rx.into_iter().for_each(drop));
+
     let rec = Arc::new(Recorder::new(clock()));
     let start = Instant::now();
     let mut passes = 0;
     observe(rec.clone(), || {
         while start.elapsed() < Duration::from_secs(13) {
-            let mut store = w.store.clone();
+            let mut store = fresh.recv().expect("the maker runs");
             for s in &steps {
                 assert_eq!(ws::ledger_step(&mut store, s), 0);
             }
+            grown.send(store).expect("the dropper runs");
             passes += 1;
         }
     });
@@ -49,41 +60,14 @@ fn the_live_rate_agrees_with_the_bench() {
         .stage(Stage::LedgerClaim)
         .expect("claims were made")
         .rate[1];
+    drop((fresh, grown));
+    maker.join().expect("maker");
+    dropper.join().expect("dropper");
 
     let mut o = Options::new(Workload::Ledger, Size::M);
     o.repeats = 5;
     let report = run(&o, clock(), &mut |_, _| {});
     let bench = report.rate("ledger.step").expect("the headline").median;
-
-    // What a pass costs the program and not the bench: copying the store, and dropping the one
-    // the last pass grew.
-    let mut grown = w.store.clone();
-    for s in &steps {
-        ws::ledger_step(&mut grown, s);
-    }
-    let t = Instant::now();
-    let mut copies = Vec::new();
-    for _ in 0..20 {
-        copies.push(grown.clone());
-    }
-    let grown_clone = t.elapsed() / 20;
-    let t = Instant::now();
-    drop(copies);
-    let drop_grown = t.elapsed() / 20;
-    let t = Instant::now();
-    let mut fresh = Vec::new();
-    for _ in 0..20 {
-        fresh.push(w.store.clone());
-    }
-    let clone_base = t.elapsed() / 20;
-    drop(fresh);
-    let pass_ns = 1e9 * steps.len() as f64 / bench;
-    let setup = (clone_base + drop_grown).as_nanos() as f64;
-    println!(
-        "\n  between passes: copy the store {clone_base:?}, drop the grown one {drop_grown:?} (copying it {grown_clone:?})\n  a bench pass {:.1} ms; the bench's rate with that setup in it: {:.0} steps/s",
-        pass_ns / 1e6,
-        bench * pass_ns / (pass_ns + setup)
-    );
 
     let diff = live / bench - 1.0;
     println!(

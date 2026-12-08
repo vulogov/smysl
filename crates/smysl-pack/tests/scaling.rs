@@ -29,13 +29,22 @@ fn store(n: usize) -> Store {
     smysl_bench::ws::store(n, smysl_bench::ws::DEFAULT_SEED).store
 }
 
-/// Median of five, so one scheduling hiccup does not become the number.
+/// Milliseconds a call, the median of five samples, so one scheduling hiccup does not become
+/// the number. One untimed call first, then each sample times as many calls as fill 50 ms: a
+/// sub-millisecond call timed once is a cold cache and a clock read as much as the work, which
+/// made the smallest size slow and its first ratio low (RFC SMYSL-11 A1-6, PF-6).
 fn timed(f: impl Fn()) -> f64 {
+    let t = Instant::now();
+    f();
+    let warm = t.elapsed().as_secs_f64();
+    let calls = ((0.05 / warm.max(1e-6)).ceil() as usize).clamp(1, 1000);
     let mut runs: Vec<f64> = (0..5)
         .map(|_| {
             let t = Instant::now();
-            f();
-            t.elapsed().as_secs_f64() * 1000.0
+            for _ in 0..calls {
+                f();
+            }
+            t.elapsed().as_secs_f64() * 1000.0 / calls as f64
         })
         .collect();
     runs.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -47,7 +56,7 @@ fn timed(f: impl Fn()) -> f64 {
 fn pack_per_call_cost_when_the_budget_binds() {
     use smysl_pack::{pack, PackRequest};
 
-    println!("\npack with a binding budget, in process, median of 5\n");
+    println!("\npack with a binding budget, in process, ms a call, median of 5 samples\n");
     println!("{:>7}  {:>10}  {:>8}", "units", "ms", "x per 2x");
     let mut prev: Option<f64> = None;
     for n in [1_000usize, 2_000, 4_000, 8_000, 16_000] {

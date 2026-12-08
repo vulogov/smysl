@@ -2,10 +2,10 @@
 
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
-the text below is amended to match. PF-P1 done; PF-P2 built (A1), with PF-1 and PF-7 met in CI
-(A1-7), PF-3 met after per-thread counters (A1-4), PF-5 and PF-6 read and each short of its
-line. Written before the
-1.22 release cut, which it blocks only in that the cut carries the first baseline (§8, PF-P5).
+the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
+PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
+the scaling tests' timer was fixed (A1-9). Written before the 1.22 release cut, which it
+blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
 before.
@@ -276,7 +276,7 @@ it never holds two.
 | **PF-2. Repeatable** | On the release machine, three runs of `--size m` a day apart: the headline rate's CV across runs ≤ 5 %, and every other stage's ≤ 10 % | The rates are noise; the release comparison (§4.5) cannot flag anything real |
 | **PF-3. Cheap** | On the release machine, the ledger step (§3) observed by a `Recorder` is at most 2 % slower than unobserved; unobserved, it is within the noise of the same workload at the parent commit, which has no call sites | Part B costs too much to leave on |
 | **PF-4. Invisible** | Outputs are byte-equal with a meter and without: in PF-P1, a test runs the ledger step and `check` both ways and compares the bytes; from PF-P4, `xtask determinism` gains a meter axis (each op also run with `--perf`, stdout compared across the two) | A meter reaches an output (G3); the design is wrong, not tuned |
-| **PF-5. Agrees with itself** | On W-S, the rate a running program reads over 10 s and the rate `smysl bench` reports differ by ≤ 5 % | Part A and Part B are not measuring the same thing |
+| **PF-5. Agrees with itself** | On W-S, a running program doing only the measured work (any setup, such as copying a store, on another thread) reads over 10 s a rate within 5 % of the one `smysl bench` reports (worded so by A1-8) | Part A and Part B are not measuring the same thing |
 | **PF-6. Agrees with the scaling tests** | For `check` and `pack`, the two stages both instruments time: per-call time at sizes doubling from 1k to 16k units, from `smysl bench` on W-S, gives the ratios per doubling of the `scaling.rs` tests within 10 % | One of the two instruments is wrong |
 | **PF-7. Same workload** | One seed gives one workload digest on all three platforms of `bench-smoke` | The workloads are not what §4.2 says |
 
@@ -302,7 +302,7 @@ it never holds two.
 
 ## 9. Amendments
 
-### A1. PF-P2: `smysl bench` built, and three gates read (2026-12-08)
+### A1. PF-P2: `smysl bench` built, and its gates read (2026-12-08)
 
 - **A1-1. What was built.** `crates/smysl-bench`, pure and on `check-purity`'s list, with a
   clock, environment, file and generator ban (A2 as a check): W-S (`ws::store`), the ledger step
@@ -361,7 +361,8 @@ it never holds two.
   and drops the grown one (4.5 ms), 7.2 ms against an 87 ms pass, which the program's wall clock
   holds and the bench's timed passes do not. With that setup added, the bench's rate is 106,168:
   **+0.6 %** from the live one. The gap is the test program's own work, not a difference in
-  measurement; the gate as written counts it. `tests/agreement.rs` prints both.
+  measurement; the gate as written counts it. `tests/agreement.rs` printed both. (Reworded
+  and read again: A1-8.)
 - **A1-6. PF-6, met at 7 of 8 doublings.** Per-call time from 1k to 16k claims, five runs of
   each instrument, median ratios per doubling:
 
@@ -376,7 +377,8 @@ it never holds two.
   size, and the bench reads higher at the first doubling in both stages: the test times one
   sub-millisecond call (median of 5, 0.53 ms for `check` at 1k against the bench's 0.45 ms over
   113 warm calls), so its 1k is slow and its first ratio low. Both say what READINESS §6 says:
-  `check` and `pack` are linear, at 2.1 to 2.3 a doubling (`check` at 16k: 11 ms).
+  `check` and `pack` are linear, at 2.1 to 2.3 a doubling (`check` at 16k: 11 ms). (The
+  test's timer fixed, and read again: A1-9.)
 - **A1-7. PF-1 and PF-7, met** in `bench-smoke`'s first run (CI run 48107072677, commit
   `0f92884`). `smysl bench --size s` passed on all three platforms, in far less than the 2
   minutes PF-1 allows after the build:
@@ -391,6 +393,37 @@ it never holds two.
   `e45f474c…`), which is PF-7, read early: its phase is PF-P3, whose workloads it must hold for
   too. The macOS runner's `check` read UNSTABLE (CV 10.5 %), a shared runner's noise; the
   rates are not a baseline (§4.5).
+- **A1-8. PF-5, reworded and met.** The author reworded the gate (§6): the running program
+  does only the measured work, and any setup, such as copying a store, runs on another thread.
+  A1-5 showed the gap was the program's setup, not the instruments; the gate is about the
+  instruments. `tests/agreement.rs` now makes the fresh copies on one thread and drops the grown
+  stores on another, handing them over by channel, so the observed thread's 10 s hold the
+  ledger step and the hand-over. Three runs at `m`, about 150 passes each: live **114,779,
+  115,134 and 116,092** steps/s against the bench's 117,134, 116,928 and 117,913: **−2.0 %,
+  −1.5 % and −1.5 %**, within 5 %. The live rate still reads a little low; the hand-over and
+  the 10 s window's partial second are in it.
+- **A1-9. PF-6, met at 8 of 8 doublings, after the scaling tests' timer was fixed.** The
+  `check` and `pack` scaling tests timed each size as the median of five single calls (A1-6).
+  Their timer now makes one untimed call, then times each of five samples over as many calls
+  as fill 50 ms, and reports milliseconds a call. The bench was not changed. Five runs of each
+  instrument, median ratios per doubling:
+
+  | Doubling to | `check` bench | `check` scaling | Δ | `pack` bench | `pack` scaling | Δ |
+  |---|---|---|---|---|---|---|
+  | 2k | 2.28 | 2.22 | +2.5 % | 2.22 | 2.19 | +1.2 % |
+  | 4k | 2.23 | 2.18 | +2.4 % | 1.96 | 1.89 | +3.7 % |
+  | 8k | 2.22 | 2.22 | −0.2 % | 2.28 | 2.29 | −0.3 % |
+  | 16k | 2.10 | 2.03 | +3.1 % | 2.07 | 2.05 | +1.0 % |
+
+  The worst is +3.7 %, against 10 %.
+- **A1-10. PF-3's second half, met.** Unobserved, the ledger step at HEAD (call sites in,
+  per-thread counters) against the parent of PF-P1 (`00a79a2`, no call sites): one timing
+  program, with HEAD's W-S generator, built against each tree's crates in release. Twelve rounds,
+  the order alternating, each the median of 21 passes after an untimed one. Parent 86.60 ms a
+  pass (CV across rounds 1.4 %), HEAD 85.78 ms (2.2 %): HEAD **−0.96 %**, 95 % interval
+  **[−1.70 %, +0.33 %]** (10,000 bootstrap draws of the rounds, seed 20261208). The interval
+  holds zero and is narrower than either build's round-to-round spread: an unobserved call
+  site's cost is within the noise. One HEAD round read 92.0 ms; it is in the figures.
 
 ## 10. R1 (2026-12-07)
 
