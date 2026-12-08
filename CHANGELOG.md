@@ -13,10 +13,9 @@ What 1.21 leaves open, by what it blocks rather than the order it is easiest. 1.
 to their last phase; what they did not settle, and what earlier releases left, is where the work
 starts.
 
-**GE-M7 is still the reason for the telemetry work, and it has not run.** It needs the
-Train-Ticket testbed (D-T12) and agent runs, arms (a) to (d). Until it runs, the design of
-investigations is untested against an agent, and rule TQ's catch rate is a property of
-`examples/oko_ledger`'s planted quotes rather than of a model's.
+**GE-M7 was the reason for the telemetry work, and it has now run** on the Train-Ticket testbed
+(D-T12): the change data finds the root, and the ledger's change units do not help name the
+cause (below).
 
 **Episode similarity on real incidents is still weak.** `tel/minhash/2` met no SMYSL-9 gate on
 RCAEval. On Sock Shop the cause is singleton templates, lines that keep their own user names;
@@ -204,6 +203,16 @@ close. None of it moved in 1.21.
   Chaos Mesh, and no snapshot holds a Chaos Mesh object. Each change-caused case's own change is
   among its 6 to 10 changes, named like any other. The agent is wired to the tool before the
   pilot.
+- **GE-M7 read: the change data finds the root, and the ledger does not help name the cause
+  (RFC SMYSL-10 A21-3 to A21-6).** 360 runs, the 90 cases in four arms, with 1 protocol failure
+  in 270 agent runs. G-15 passes: with the `changes` tool the root came first in 49 of 60
+  change-caused cases, without it in 1 ((a) − (f) +0.80 [+0.68, +0.90]). G-6 fails: the ledger
+  arm named the causal change in 43 of 60, against 50 without the ledger (−0.12 [−0.23, 0.00]),
+  so D-T12 is closed as not supported. G-13's upper end lands on +0.10, not below it, at the
+  grain 30 cases allow. The ledger also costs accuracy on change-caused faults (−0.17 in AC@1),
+  and no agent arm put the root first in more than 4 of the 30 faults no change caused, where
+  BARO has it in its top 3 in 27. Rule TQ's 15 warnings were all real fabrications, but the
+  ledger arm's fabrication rate is not lower (+0.024 [−0.056, +0.102]).
 - **GE-M7's testbed: the scored cases captured, and a cut that named the root (RFC SMYSL-10
   A21).** All 90 cases are captured. Three whose load stopped at Train-Ticket's midnight were
   captured again. The leakage check then found that the logs tool, cutting a long template,

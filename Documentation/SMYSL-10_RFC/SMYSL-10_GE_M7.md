@@ -11,7 +11,9 @@ and in the trials again all 8 fault types pass, and memory holds A18-4's fallbac
 readiness probe, whose fault never reaches a request, is dropped (A18-13); exit 3, the leakage
 check, passes on the 8 trial cases (A19). The pilot (A20) adds arm (f), without the change tool,
 and gate G-15, and freezes M7-P5c. M7-P5c's 90 cases are captured; the leakage check found
-the harness's cut making the root's name, which A21-1 fixes before any agent run.
+the harness's cut making the root's name, which A21-1 fixes before any agent run. M7-P5c read
+(A21): G-15 passes, the change data finds the root ((a) − (f) +0.80 in AC@1); G-6 fails, the
+ledger's change units do not help name the cause, and D-T12 is closed as not supported.
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. The
 harness is an example and a test crate; no public API is planned to change (§8, Q-6).
 **Crates:** none changed by plan. New: `examples/ge_m7` (the harness), fixtures under
@@ -2070,7 +2072,7 @@ for that question, and freezes the scored run.
 
 The 90 cases were captured at A20's commit. The leakage check then stopped the stage (A20-11):
 the harness's own cuts made the root's name. A21-1 fixes them before any agent run, and the
-runs take the commit that records it. The reading follows as it comes.
+runs take the commit that records it. The run is A21-3, and the reading A21-4 to A21-6.
 
 - **A21-1. The cut** (amends A20-11's harness). `check-data` found 7 leaks, one in each
   ts-order-service case, and none of them is in the data.
@@ -2110,6 +2112,67 @@ runs take the commit that records it. The reading follows as it comes.
     from 16:00 UTC, and passed. All 90 pass it.
   - **Flows that stop at the fault** (8 cases, among them the route, train and basic
     services' C faults) are the fault: those services are on the flows' path.
+- **A21-3. The run.** `check-data` over all 90 at A21-1's commit: 0 leaks. Then 360 runs, the
+  90 cases in their listed order and arms (a), (b), (c) and (f) in that order for each,
+  2026-12-07 09:24 to 17:36 MST. The agent arms took 90.5, 78.1 and 103.5 s a run, (a), (b)
+  and (f); about 6.8 h in all, against A20-11's 7. No case failed, so every gate reads all 90.
+- **A21-4. The gates.** Intervals as A20-10: paired by case, 10,000 draws, seed 20261128, the
+  2.5th and 97.5th percentiles.
+
+  | Gate | Rates | Difference [95 %] | Reading |
+  |---|---|---|---|
+  | **G-14** | 1 of 270 runs: (f), one reply that did not parse | | Holds |
+  | **G-15** | AC@1 on C: (a) 0.817, (f) 0.017 | (a) − (f) +0.800 [+0.683, +0.900] | **Passes** |
+  | **G-13** | Any change named on D: (b) 0.067, (a) 0.133 | (b) − (a) −0.067 [−0.233, +0.100] | **Not met**: the upper end is +0.10, not below it |
+  | **G-6** | The causal change on C: (b) 0.717, (a) 0.833 | (b) − (a) −0.117 [−0.233, 0.000] | **Fails** |
+
+  - **G-15.** The change data is what finds the root. With the `changes` tool, (a) put the root
+    first in 49 of the 60 C cases; without it, (f) did so in 1. The pilot's 4 of 4 against 0
+    of 4 holds at scale.
+  - **G-13** is missed at the interval's grain, not by blame. On 30 cases a difference moves in
+    steps of 1/30, and +0.10 is three of them: 2.7 % of the draws reach it. (b) named a change
+    in 2 D cases and (a) in 4, so (b) blames less, not more. A10-11 reads G-6 as no pass when
+    G-13 fails; here that changes nothing, because G-6 fails on its own interval.
+  - **G-6** fails. (b) named the causal change less often than (a), not more: 43 of 60 against
+    50. Change units in the ledger do not help the agent find the change that caused a fault.
+    As A10-11 says, D-T12 is closed as tested and not supported, and SMYSL-3's change path
+    stands on its own uses (TL-P2), not on GE-M7.
+- **A21-5. Reported, not gated.**
+  - **AC@1, AC@3 and AC@5** of the root service:
+
+    | Arm | C: @1 | @3 | @5 | D: @1 | @3 | @5 |
+    |---|---|---|---|---|---|---|
+    | (a) | 0.817 | 0.833 | 0.833 | 0.033 | 0.133 | 0.133 |
+    | (b) | 0.650 | 0.667 | 0.667 | 0.033 | 0.033 | 0.033 |
+    | (c) BARO | 0.100 | 0.333 | 0.667 | 0.200 | 0.900 | 0.967 |
+    | (f) | 0.017 | 0.033 | 0.033 | 0.133 | 0.167 | 0.167 |
+
+  - **The ledger costs accuracy here.** On C, (b) − (a) in AC@1 is −0.167 [−0.283, −0.050]; on
+    D, 0.000 [−0.100, +0.100]. (b) stops sooner (16.0 steps against 18.6) and loses most on
+    replicas-0 (8 of 15 against 14) and db-port (9 against 12). (b) − (f) on C is +0.633
+    [+0.517, +0.750]: with the ledger, the change data still helps.
+  - **The change data on D.** (a) − (f) in AC@1 is −0.100 [−0.233, 0.000]: the pilot's hint
+    that the change data costs accuracy when no change is the cause, not shown and not ruled
+    out.
+  - **The agent and the D faults.** Every agent arm put the root first in at most 4 of the 30
+    D cases (network delay, loss and CPU stress), where BARO has it in its top 3 in 27. The
+    agent finds the root from the change; without one it seldom does.
+  - **Naming the causal change at all.** (a) in its answer in 50 of 60 C cases, in grounds in
+    51, and any change in 52; (b) 43, 45 and 45.
+  - **Fabrication, G-1's fourth sample.** Tolerant: (a) 8 of 194 claims (0.041), (b) 11 of 168
+    (0.065), (b) − (a) +0.024 [−0.056, +0.102]. Strict: 0.046 and 0.065, +0.019 [−0.061,
+    +0.097]. As in §11's samples, the ledger's TQ does not lower the rate. (f): 7 of 297 (0.024).
+  - **TQ in (b).** 176 quotes; 15 W606s, all fabrications by the oracle, and none missed:
+    precision and recall 1.000.
+  - **Misfiled quotes** (A20-7): (a) 71, (b) 14, (f) 0. **Forced answers:** (a) 11, (b) 8,
+    (f) 15.
+- **A21-6. What M7-P5 says.** The question GE-M7 asked of this testbed, whether change units in
+  the ledger help an agent find a change that caused a fault, is answered no (G-6). The question
+  the pilot added, whether the change data helps at all, is answered yes, and by a wide margin
+  (G-15): on a fault that follows a change, the `changes` tool is the difference between finding
+  the root and not. What helps is the change data in the agent's hands, not the ledger around it,
+  and the ledger here costs accuracy on the C cases. D-T12's result lands in SMYSL-3 as an
+  amendment.
 
 ## 12. R1 (2026-11-25)
 
