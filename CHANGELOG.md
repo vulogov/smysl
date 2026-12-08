@@ -34,6 +34,15 @@ sizing residual on German, the Ollama arm's model size; questions still unread, 
 name the store does not write, GE-T7 on a thousand real works, and the ones only people can
 close. None of it moved in 1.21.
 
+### Fixed: an edge from a label with `--` in it
+
+- **`@rel` read the first `--` as the arrow.** A label may contain `--` (`ident` allows any run
+  of `-`), so `@rel c/not--culprit --rebuts--> c/cause` named `c/not` with a kind
+  `culprit --rebuts`, did not resolve, and the edge was lost on a round trip. The arrow is now
+  the first `--` after whitespace, the way `write_surface` spells every edge, and the first `--`
+  only when the edge is written without spaces. `@withdraw` and `@resolve` name edges the same
+  way. Found by the `surface` fuzz target in CI.
+
 ### Every stage measured, and `smysl bench`'s workloads (RFC SMYSL-11 PF-P3)
 
 - **Call sites for every stage but `model`.** The telemetry readers (`ingest.tel`),
