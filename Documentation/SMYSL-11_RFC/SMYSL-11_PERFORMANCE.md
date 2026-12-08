@@ -2,8 +2,9 @@
 
 **Author:** Vladimir Ulogov
 **Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
-the text below is amended to match. PF-P1 done; PF-P2 built (A1), with PF-3 met after
-per-thread counters (A1-4), PF-5 and PF-6 read and each short of its line, PF-1 waiting on CI. Written before the
+the text below is amended to match. PF-P1 done; PF-P2 built (A1), with PF-1 and PF-7 met in CI
+(A1-7), PF-3 met after per-thread counters (A1-4), PF-5 and PF-6 read and each short of its
+line. Written before the
 1.22 release cut, which it blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -376,8 +377,20 @@ it never holds two.
   sub-millisecond call (median of 5, 0.53 ms for `check` at 1k against the bench's 0.45 ms over
   113 warm calls), so its 1k is slow and its first ratio low. Both say what READINESS §6 says:
   `check` and `pack` are linear, at 2.1 to 2.3 a doubling (`check` at 16k: 11 ms).
-- **A1-7. PF-1** is read from `bench-smoke`'s first run; **PF-7** (one digest on all three
-  platforms) can be read off the same logs, though its phase is PF-P3.
+- **A1-7. PF-1 and PF-7, met** in `bench-smoke`'s first run (CI run 48107072677, commit
+  `0f92884`). `smysl bench --size s` passed on all three platforms, in far less than the 2
+  minutes PF-1 allows after the build:
+
+  | Runner | Bench | Ledger steps/s | `check` a call | `pack` a call |
+  |---|---|---|---|---|
+  | ubuntu-latest | 1.9 s | 77,186 | 0.85 ms | 1.80 ms |
+  | macos-latest | 1.2 s | 57,408 | 1.29 ms | 2.22 ms |
+  | windows-latest | 2.1 s | 46,894 | 1.55 ms | 3.39 ms |
+
+  Every workload's digest is the same on all three (ledger `3bab871a…`, `check` and `pack`
+  `e45f474c…`), which is PF-7, read early: its phase is PF-P3, whose workloads it must hold for
+  too. The macOS runner's `check` read UNSTABLE (CV 10.5 %), a shared runner's noise; the
+  rates are not a baseline (§4.5).
 
 ## 10. R1 (2026-12-07)
 

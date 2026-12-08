@@ -58,7 +58,8 @@ close. None of it moved in 1.21.
   program's 10 s rate is 6 to 7 % below the bench's, all of it the program copying its store
   between passes (+0.6 % with that counted), against PF-5's 5 %. Per-doubling ratios agree with
   the scaling tests within 10 % at 7 of 8 points (PF-6). RFC SMYSL-11 A1 has the numbers.
-- `bench-smoke`, a CI job, runs `--size s` on Linux, macOS and Windows.
+- `bench-smoke`, a CI job, runs `--size s` on Linux, macOS and Windows: about 2 s on each,
+  with one digest per workload on all three (PF-1 and PF-7 met).
 
 ### `smysl::perf`: live performance data (RFC SMYSL-11 PF-P1)
 
