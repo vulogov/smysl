@@ -102,6 +102,25 @@ impl Stage {
         }
     }
 
+    /// The stage's unit of work, singular, as RFC SMYSL-11 §3 counts it: `record`, `part`,
+    /// `token`, `call`, …
+    pub fn unit(self) -> &'static str {
+        match self {
+            Stage::IngestTel | Stage::Append => "record",
+            Stage::IngestText => "part",
+            Stage::IngestDoc | Stage::Check => "unit",
+            Stage::IngestLib => "file",
+            Stage::Index => "token",
+            Stage::LedgerClaim => "claim",
+            Stage::LedgerQuote => "quote",
+            Stage::Query => "query",
+            Stage::Pack => "pack",
+            Stage::Measure => "measure",
+            Stage::Sign | Stage::Verify => "signature",
+            Stage::Model => "call",
+        }
+    }
+
     fn index(self) -> usize {
         Stage::ALL
             .iter()
@@ -277,6 +296,20 @@ pub struct Latency {
     pub p99_ns: u64,
 }
 
+impl Latency {
+    /// No percentile above `max_ns`, the longest operation seen. A bucket's top can be above
+    /// every operation in it, and a p50 printed beside a smaller maximum reads as an error;
+    /// the true percentile is never above the maximum, so a capped one is still never below it.
+    fn capped(self, max_ns: u64) -> Latency {
+        Latency {
+            ops: self.ops,
+            p50_ns: self.p50_ns.min(max_ns),
+            p90_ns: self.p90_ns.min(max_ns),
+            p99_ns: self.p99_ns.min(max_ns),
+        }
+    }
+}
+
 fn latency(hist: &[u64; BUCKETS]) -> Latency {
     let ops: u64 = hist.iter().sum();
     if ops == 0 {
@@ -339,6 +372,173 @@ impl Snapshot {
     pub fn stage(&self, stage: Stage) -> Option<&StageStats> {
         self.stages.iter().find(|s| s.stage == stage)
     }
+
+    /// The snapshot in Prometheus' text exposition format (0.0.4), for a host program to serve
+    /// from an endpoint of its own: smysl opens no socket (RFC SMYSL-11 §5.4, rule B).
+    ///
+    /// Every family is prefixed `smysl_` and labelled by `stage`, as §3 names it:
+    /// - counters `smysl_stage_units_total`, `smysl_stage_bytes_total`,
+    ///   `smysl_stage_operations_total` and `smysl_stage_busy_seconds_total`;
+    /// - gauges `smysl_stage_in_flight`, `smysl_stage_rate` (units a second, labelled
+    ///   `window` `1s`, `10s` or `60s`), `smysl_stage_window_latency_seconds` (labelled
+    ///   `window` and `quantile`) and `smysl_stage_latency_max_seconds`;
+    /// - the summary `smysl_stage_latency_seconds`, since the start: `quantile` 0.5, 0.9 and
+    ///   0.99, `_sum` the busy seconds and `_count` the operations;
+    /// - the gauge `smysl_elapsed_seconds`, with no label.
+    ///
+    /// Seconds are written exactly, from nanoseconds; no sample carries a timestamp, so the
+    /// scrape is stamped when it is read. A pure function of the snapshot, families and stages
+    /// in a fixed order.
+    pub fn to_prometheus(&self) -> String {
+        use std::fmt::Write as _;
+        let mut o = String::new();
+        let family = |o: &mut String, name: &str, ty: &str, help: &str| {
+            let _ = writeln!(o, "# HELP {name} {help}");
+            let _ = writeln!(o, "# TYPE {name} {ty}");
+        };
+        let quantiles = |l: &Latency| [("0.5", l.p50_ns), ("0.9", l.p90_ns), ("0.99", l.p99_ns)];
+
+        family(
+            &mut o,
+            "smysl_elapsed_seconds",
+            "gauge",
+            "Seconds since the recorder started or was reset.",
+        );
+        let _ = writeln!(o, "smysl_elapsed_seconds {}", seconds(self.elapsed_ns));
+
+        type Value = fn(&StageStats) -> String;
+        let counters: [(&str, &str, Value); 4] = [
+            (
+                "smysl_stage_units_total",
+                "Units of work done at a stage (RFC SMYSL-11 section 3).",
+                |s| s.units.to_string(),
+            ),
+            (
+                "smysl_stage_bytes_total",
+                "Bytes a stage read or wrote.",
+                |s| s.bytes.to_string(),
+            ),
+            (
+                "smysl_stage_operations_total",
+                "Operations a stage ended.",
+                |s| s.ops.to_string(),
+            ),
+            (
+                "smysl_stage_busy_seconds_total",
+                "Seconds inside a stage's ended operations, nested stages included.",
+                |s| seconds(s.busy_ns),
+            ),
+        ];
+        for (name, help, value) in counters {
+            family(&mut o, name, "counter", help);
+            for s in &self.stages {
+                let _ = writeln!(o, "{name}{{stage=\"{}\"}} {}", s.stage.name(), value(s));
+            }
+        }
+
+        family(
+            &mut o,
+            "smysl_stage_in_flight",
+            "gauge",
+            "Operations a stage began and has not ended.",
+        );
+        for s in &self.stages {
+            let _ = writeln!(
+                o,
+                "smysl_stage_in_flight{{stage=\"{}\"}} {}",
+                s.stage.name(),
+                s.in_flight
+            );
+        }
+
+        family(
+            &mut o,
+            "smysl_stage_rate",
+            "gauge",
+            "Units of work a second over a sliding window.",
+        );
+        for s in &self.stages {
+            for (w, r) in WINDOWS.iter().zip(s.rate) {
+                let _ = writeln!(
+                    o,
+                    "smysl_stage_rate{{stage=\"{}\",window=\"{w}s\"}} {r}",
+                    s.stage.name()
+                );
+            }
+        }
+
+        family(
+            &mut o,
+            "smysl_stage_window_latency_seconds",
+            "gauge",
+            "A stage's latency percentiles over a sliding window, each at most 25 % above the true one.",
+        );
+        for s in &self.stages {
+            for (w, l) in WINDOWS.iter().zip(&s.latency) {
+                for (q, ns) in quantiles(l) {
+                    let _ = writeln!(
+                        o,
+                        "smysl_stage_window_latency_seconds{{quantile=\"{q}\",stage=\"{}\",window=\"{w}s\"}} {}",
+                        s.stage.name(),
+                        seconds(ns)
+                    );
+                }
+            }
+        }
+
+        family(
+            &mut o,
+            "smysl_stage_latency_seconds",
+            "summary",
+            "A stage's latency since the start, each percentile at most 25 % above the true one.",
+        );
+        for s in &self.stages {
+            let st = s.stage.name();
+            for (q, ns) in quantiles(&s.latency_all) {
+                let _ = writeln!(
+                    o,
+                    "smysl_stage_latency_seconds{{quantile=\"{q}\",stage=\"{st}\"}} {}",
+                    seconds(ns)
+                );
+            }
+            let _ = writeln!(
+                o,
+                "smysl_stage_latency_seconds_sum{{stage=\"{st}\"}} {}",
+                seconds(s.busy_ns)
+            );
+            let _ = writeln!(
+                o,
+                "smysl_stage_latency_seconds_count{{stage=\"{st}\"}} {}",
+                s.ops
+            );
+        }
+
+        family(
+            &mut o,
+            "smysl_stage_latency_max_seconds",
+            "gauge",
+            "A stage's longest operation since the start.",
+        );
+        for s in &self.stages {
+            let _ = writeln!(
+                o,
+                "smysl_stage_latency_max_seconds{{stage=\"{}\"}} {}",
+                s.stage.name(),
+                seconds(s.max_ns)
+            );
+        }
+        o
+    }
+}
+
+/// Nanoseconds as seconds, exactly: `1500000000` is `1.5`.
+fn seconds(ns: u64) -> String {
+    let (s, frac) = (ns / NS, ns % NS);
+    if frac == 0 {
+        return s.to_string();
+    }
+    let f = format!("{frac:09}");
+    format!("{s}.{}", f.trim_end_matches('0'))
 }
 
 /// The clock a [`Recorder`] is given: nanoseconds from a fixed origin, never decreasing.
@@ -596,7 +796,7 @@ impl Recorder {
                 } else {
                     0.0
                 };
-                lat[k] = latency(&hist);
+                lat[k] = latency(&hist).capped(l.max_ns);
             }
             stages.push(StageStats {
                 stage,
@@ -606,7 +806,7 @@ impl Recorder {
                 in_flight: l.in_flight,
                 rate,
                 latency: lat,
-                latency_all: latency(&l.hist),
+                latency_all: latency(&l.hist).capped(l.max_ns),
                 max_ns: l.max_ns,
                 busy_ns: l.busy_ns,
             });
@@ -720,6 +920,46 @@ mod tests {
         let t = Arc::new(AtomicU64::new(0));
         let c = t.clone();
         (t, Recorder::new(Box::new(move || c.load(Ordering::SeqCst))))
+    }
+
+    #[test]
+    fn prometheus_text_writes_every_family_exactly() {
+        let (t, r) = manual();
+        let r = Arc::new(r);
+        observe(r.clone(), || {
+            let op = span(Stage::Check);
+            t.store(1_500_000_000, Ordering::SeqCst);
+            done(Stage::Check, 3, 30);
+            drop(op);
+        });
+        assert_eq!(seconds(0), "0");
+        assert_eq!(seconds(1_500_000_000), "1.5");
+        assert_eq!(seconds(1_000_000_007), "1.000000007");
+        let p = r.snapshot().to_prometheus();
+        for line in [
+            "# TYPE smysl_stage_units_total counter",
+            "smysl_elapsed_seconds 1.5",
+            "smysl_stage_units_total{stage=\"check\"} 3",
+            "smysl_stage_bytes_total{stage=\"check\"} 30",
+            "smysl_stage_operations_total{stage=\"check\"} 1",
+            "smysl_stage_busy_seconds_total{stage=\"check\"} 1.5",
+            "smysl_stage_in_flight{stage=\"check\"} 0",
+            "smysl_stage_rate{stage=\"check\",window=\"10s\"} ",
+            "# TYPE smysl_stage_latency_seconds summary",
+            "smysl_stage_latency_seconds_sum{stage=\"check\"} 1.5",
+            "smysl_stage_latency_seconds_count{stage=\"check\"} 1",
+            "smysl_stage_latency_max_seconds{stage=\"check\"} 1.5",
+        ] {
+            assert!(p.contains(line), "missing {line:?} in\n{p}");
+        }
+        // Each family once, and every sample line is `name{labels} value`.
+        assert_eq!(p.matches("# TYPE ").count(), 10);
+        for l in p.lines().filter(|l| !l.starts_with('#')) {
+            assert_eq!(l.split(' ').count(), 2, "{l}");
+        }
+        // An empty snapshot still says how long the recorder has lived.
+        let empty = manual().1.snapshot().to_prometheus();
+        assert!(empty.contains("smysl_elapsed_seconds 0\n"), "{empty}");
     }
 
     #[test]

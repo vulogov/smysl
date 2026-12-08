@@ -5,7 +5,8 @@
 the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
 PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
 the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its workloads
-(A2-7); PF-2's first run done (A2-8). Written before the 1.22 release cut, which it
+(A2-7, A2-9); PF-2's first run done (A2-8). PF-P4 built (A3): Part B complete, PF-4 met by the
+determinism matrix's meter axis. Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -504,6 +505,55 @@ it never holds two.
   `l`. The set is checked once, untimed, before the passes, so a query that fails is an error the
   command reports. PF-2's first run used the build with this fix; runs two and three use the same
   binary.
+- **A2-9. PF-7 read again after A2-8.** `bench-smoke` at `dfaca9d` gives all ten workloads one
+  digest on Linux, macOS and Windows; query's is now `ebab5250…`, and the other nine are A2-7's.
+
+### A3. PF-P4: Part B's outputs, and the `model` stage (2026-12-08)
+
+- **A3-1. `--perf` and `--perf=json`** (§5.4), a global flag. When the command ends, each stage
+  that did anything is printed to stderr: units and the stage's unit (`Stage::unit()`, new), bytes,
+  operations, the rate over the stage's own busy time, and p50, p90, p99 and the maximum since the
+  start. `--perf=json` is one object, schema `smysl-perf/1`. The form needs the `=`, so
+  `--perf check` is the flag and a command. The CLI makes a recorder only when `--perf` or a rated
+  progress display asks for one; any other invocation's call sites stay a thread-local read (G6).
+- **A3-2. `Snapshot::to_prometheus()`** (§5.4), in the core: the text exposition format 0.0.4.
+  Counters `smysl_stage_{units,bytes,operations,busy_seconds}_total`; gauges
+  `smysl_stage_in_flight`, `smysl_stage_rate` (by `window`), `smysl_stage_window_latency_seconds`
+  (by `window` and `quantile`) and `smysl_stage_latency_max_seconds`; the summary
+  `smysl_stage_latency_seconds` since the start, its `_sum` the busy seconds and `_count` the
+  operations; and `smysl_elapsed_seconds`. Every stage series is labelled `stage`. Seconds are
+  written exactly from nanoseconds, and no sample is stamped.
+- **A3-3. `to_series` is the facade's, not a method** (§5.4 wrote `Snapshot::to_series(now_ms)`).
+  The core cannot reach `smysl-tel`, so it is `smysl::perf::to_series(snapshot, now_ms, instance,
+  history)`, with `tel`. It reads `to_prometheus()` with smysl's own Prometheus reader as a scrape
+  of the target `job="smysl"`, `instance`, and records it as `smysl tel read` records one: `prom`
+  series, one per stage and measure, a sample each at `now_ms`, with the process as their origin.
+  Counter resets need what came before, hence `history`; `Unrecorded` is a first scrape's. Under
+  an observing meter the read is `ingest.tel` work, like any other.
+- **A3-4. The `model` stage** (§3). `smysl_provider::complete(provider, request)` brackets one
+  call; the six call sites in `smysl-ingest` (`ingest`, `text ingest`, `attest`, `summarise`,
+  `link`, the answer path), the registry's routed call and the facade's query translator use it,
+  so every call smysl makes is timed where it is made. Each attempt is an operation; a call that
+  reached a provider, failed or not, is a unit, with the reply's bytes, as the ingest ledger counts
+  calls. An attempt that never left (`Unreachable`, `OfflineViolation`, `Config`) is no call.
+  **Deviation:** §3 counts tokens in and out beside calls; a meter has units and bytes, so tokens
+  stay in `usage`, the ledger's. No stage's span is open across a call: the ingest spans are
+  staging's, after the model has answered.
+- **A3-5. Progress shows a rate** where a command has progress to show: `ingest`'s spinners
+  show `ingest.doc`'s rate over 10 s, and `lib import` gains a spinner with `ingest.lib`'s.
+  **Deviation:** `tel read` has none. It prints a line per object as it reads, which a spinner on
+  the same terminal would overwrite; its rate is in `--perf`.
+- **A3-6. A percentile is capped at the maximum.** `check --perf` printed a p50 above the
+  operation's maximum: a percentile is the top of its bucket, and one operation's bucket can top
+  out above it. The true percentile is never above the maximum, so the capped one is still never
+  below the true one (§5.1).
+- **A3-7. PF-4's meter axis** (PF-4 from PF-P4). `xtask determinism` runs the second of each
+  operation's two passes in each environment with `--perf` (after `cargo run`'s `--`, or after
+  every smysl in a pipeline), so each operation's stdout is compared across a meter and none at no
+  extra run. All 19 operations are identical across their 16 runs. `tests/cmd_perf.rs` checks the
+  same for `check`, `pack`, `salience` and `fmt` directly.
+- **A3-8. PF-P4's exit.** Part B is complete: §5.4's three ways out are built, every stage of §3
+  is reported, and PF-4 is met by the matrix.
 
 ## 10. R1 (2026-12-07)
 

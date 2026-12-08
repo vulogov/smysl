@@ -23,7 +23,7 @@
 # A change here is not a failure. It is a question: did you mean to?
 #
 # Regenerate with `make api`. Check with `make api-check`.
-smysl-core       11529
+smysl-core       11531
 smysl-graph      5740
 smysl-check      355
 smysl-pack       580
@@ -31,7 +31,7 @@ smysl-thread     297
 smysl-render     997
 smysl-retrieve   403
 smysl-embed      73
-smysl-provider   806
+smysl-provider   807
 smysl-ingest     2004
 smysl-tui        234
 smysl-text       4241

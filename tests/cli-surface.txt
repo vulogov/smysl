@@ -35,6 +35,8 @@ fmt        --strict
 fmt        --offline
 fmt        --no-color
 fmt        --noprogress
+fmt        --perf
+fmt        [possible values: text, json]
 fmt        --json
 fmt        --quiet
 fmt        --verbose
@@ -63,10 +65,12 @@ check      --no-color
 check      --as
 check      --noprogress
 check      --granularity
-check      --json
+check      --perf
+check      [possible values: text, json]
 check      --estimator
-check      --quiet
+check      --json
 check      --pass
+check      --quiet
 check      --verbose
 check      --backend
 check      [possible values: memory, redb]
@@ -91,22 +95,24 @@ pack       --source
 pack       --engine
 pack       [possible values: lexical, semantic, hybrid]
 pack       --noprogress
-pack       --json
 pack       --model
-pack       --quiet
+pack       --perf
+pack       [possible values: text, json]
+pack       --json
 pack       --query-limit
 pack       --lod
 pack       [possible values: auto, L0, L1, L2]
+pack       --quiet
+pack       --explain
 pack       --verbose
 pack       --backend
 pack       [possible values: memory, redb]
-pack       --explain
-pack       --shard
 pack       --tokenizer
 pack       --mode
 pack       [possible values: greedy, exact]
-pack       --seed-check
+pack       --shard
 pack       --keys
+pack       --seed-check
 pack       --agent-prefix
 pack       --status-at-least
 pack       --sigs
@@ -134,11 +140,13 @@ merge      --no-color
 merge      --staged
 merge      --noprogress
 merge      --sign
-merge      --json
 merge      --key
+merge      --perf
+merge      [possible values: text, json]
 merge      --fail-on-contention
-merge      --quiet
+merge      --json
 merge      --max-contentions-per-agent
+merge      --quiet
 merge      --verbose
 merge      --backend
 merge      [possible values: memory, redb]
@@ -158,6 +166,8 @@ diff       --strict
 diff       --offline
 diff       --no-color
 diff       --noprogress
+diff       --perf
+diff       [possible values: text, json]
 diff       --json
 diff       --quiet
 diff       --verbose
@@ -182,6 +192,8 @@ trace      --agents
 trace      --offline
 trace      --no-color
 trace      --noprogress
+trace      --perf
+trace      [possible values: text, json]
 trace      --json
 trace      --quiet
 trace      --verbose
@@ -203,6 +215,8 @@ view       --strict
 view       --offline
 view       --no-color
 view       --noprogress
+view       --perf
+view       [possible values: text, json]
 view       --json
 view       --quiet
 view       --verbose
@@ -224,6 +238,8 @@ bundle     --strict
 bundle     --offline
 bundle     --no-color
 bundle     --noprogress
+bundle     --perf
+bundle     [possible values: text, json]
 bundle     --json
 bundle     --quiet
 bundle     --verbose
@@ -252,18 +268,20 @@ thread     --no-color
 thread     --noprogress
 thread     --scope
 thread     --arity
-thread     --json
+thread     --perf
+thread     [possible values: text, json]
 thread     --explain
-thread     --quiet
+thread     --json
 thread     --keys
-thread     --verbose
+thread     --quiet
 thread     --agent-prefix
+thread     --verbose
 thread     --backend
 thread     [possible values: memory, redb]
-thread     --shard
 thread     --status-at-least
-thread     --seed-check
+thread     --shard
 thread     --sigs
+thread     --seed-check
 thread     --trust-sigs
 thread     [possible values: advisory, selective, strict]
 thread     --help
@@ -284,11 +302,13 @@ salience   --agent-prefix
 salience   --no-color
 salience   --noprogress
 salience   --status-at-least
-salience   --json
+salience   --perf
+salience   [possible values: text, json]
 salience   --sigs
-salience   --quiet
+salience   --json
 salience   --trust-sigs
 salience   [possible values: advisory, selective, strict]
+salience   --quiet
 salience   --verbose
 salience   --backend
 salience   [possible values: memory, redb]
@@ -314,15 +334,17 @@ find       --no-color
 find       --source
 find       --noprogress
 find       --payload
-find       --json
 find       --lang
+find       --perf
+find       [possible values: text, json]
 find       --analyzer
-find       --quiet
+find       --json
 find       --library
+find       --quiet
 find       --verbose
+find       --why
 find       --backend
 find       [possible values: memory, redb]
-find       --why
 find       --shard
 find       --seed-check
 find       --help
@@ -344,10 +366,12 @@ retract    --keys
 retract    --no-color
 retract    --agent-prefix
 retract    --noprogress
-retract    --json
+retract    --perf
+retract    [possible values: text, json]
 retract    --status-at-least
-retract    --quiet
+retract    --json
 retract    --sigs
+retract    --quiet
 retract    --trust-sigs
 retract    [possible values: advisory, selective, strict]
 retract    --verbose
@@ -374,10 +398,12 @@ withdraw   --keys
 withdraw   --no-color
 withdraw   --agent-prefix
 withdraw   --noprogress
-withdraw   --json
+withdraw   --perf
+withdraw   [possible values: text, json]
 withdraw   --status-at-least
-withdraw   --quiet
+withdraw   --json
 withdraw   --sigs
+withdraw   --quiet
 withdraw   --trust-sigs
 withdraw   [possible values: advisory, selective, strict]
 withdraw   --verbose
@@ -400,6 +426,8 @@ resolve    --strict
 resolve    --offline
 resolve    --no-color
 resolve    --noprogress
+resolve    --perf
+resolve    [possible values: text, json]
 resolve    --json
 resolve    --quiet
 resolve    --verbose
@@ -421,6 +449,8 @@ review     --strict
 review     --offline
 review     --no-color
 review     --noprogress
+review     --perf
+review     [possible values: text, json]
 review     --json
 review     --quiet
 review     --verbose
@@ -445,6 +475,8 @@ commit     --strict
 commit     --offline
 commit     --no-color
 commit     --noprogress
+commit     --perf
+commit     [possible values: text, json]
 commit     --json
 commit     --quiet
 commit     --verbose
@@ -472,6 +504,8 @@ render     --offline
 render     --no-color
 render     --profiles
 render     --noprogress
+render     --perf
+render     [possible values: text, json]
 render     --json
 render     --quiet
 render     --verbose
@@ -493,6 +527,8 @@ import     --strict
 import     --offline
 import     --no-color
 import     --noprogress
+import     --perf
+import     [possible values: text, json]
 import     --json
 import     --quiet
 import     --verbose
@@ -512,6 +548,8 @@ relink     --strict
 relink     --offline
 relink     --no-color
 relink     --noprogress
+relink     --perf
+relink     [possible values: text, json]
 relink     --json
 relink     --quiet
 relink     --verbose
@@ -531,6 +569,8 @@ compact    --strict
 compact    --offline
 compact    --no-color
 compact    --noprogress
+compact    --perf
+compact    [possible values: text, json]
 compact    --json
 compact    --quiet
 compact    --verbose
@@ -560,19 +600,21 @@ ingest     --no-color
 ingest     --noprogress
 ingest     --normaliser
 ingest     [possible values: v1, v2]
-ingest     --json
+ingest     --perf
+ingest     [possible values: text, json]
 ingest     --temperature
+ingest     --json
 ingest     --path
 ingest     [possible values: auto, surface, json-ast]
 ingest     --quiet
 ingest     --repair
+ingest     --prompt
 ingest     --verbose
 ingest     --backend
 ingest     [possible values: memory, redb]
-ingest     --prompt
-ingest     --shard
 ingest     --yes
 ingest     --dry-run
+ingest     --shard
 ingest     --seed-check
 ingest     --text
 ingest     --window-level
@@ -595,6 +637,8 @@ attest     --strict
 attest     --offline
 attest     --no-color
 attest     --noprogress
+attest     --perf
+attest     [possible values: text, json]
 attest     --json
 attest     --quiet
 attest     --verbose
@@ -615,6 +659,8 @@ providers  --strict
 providers  --offline
 providers  --no-color
 providers  --noprogress
+providers  --perf
+providers  [possible values: text, json]
 providers  --json
 providers  --quiet
 providers  --verbose
@@ -636,6 +682,8 @@ usage      --strict
 usage      --offline
 usage      --no-color
 usage      --noprogress
+usage      --perf
+usage      [possible values: text, json]
 usage      --json
 usage      --quiet
 usage      --verbose
@@ -654,6 +702,8 @@ reindex    --strict
 reindex    --offline
 reindex    --no-color
 reindex    --noprogress
+reindex    --perf
+reindex    [possible values: text, json]
 reindex    --json
 reindex    --quiet
 reindex    --verbose
@@ -678,6 +728,8 @@ ui         [possible values: advisory, selective, strict]
 ui         --offline
 ui         --no-color
 ui         --noprogress
+ui         --perf
+ui         [possible values: text, json]
 ui         --json
 ui         --quiet
 ui         --verbose
@@ -708,20 +760,22 @@ text       [possible values: none, ref, text]
 text       --no-color
 text       --noprogress
 text       --part-policy
-text       --json
 text       --param
+text       --perf
+text       [possible values: text, json]
+text       --json
 text       --pseudonymise
-text       --quiet
 text       --as
-text       --verbose
+text       --quiet
 text       --at
+text       --verbose
 text       --backend
 text       [possible values: memory, redb]
 text       --reason
-text       --shard
 text       --forks
-text       --seed-check
+text       --shard
 text       --rebuild
+text       --seed-check
 text       --raw
 text       --segments
 text       --help
@@ -749,6 +803,8 @@ date       --no-color
 date       --why
 date       --dry-run
 date       --noprogress
+date       --perf
+date       [possible values: text, json]
 date       --json
 date       --quiet
 date       --verbose
@@ -777,6 +833,8 @@ same-as    --no-color
 same-as    --yes
 same-as    --dry-run
 same-as    --noprogress
+same-as    --perf
+same-as    [possible values: text, json]
 same-as    --json
 same-as    --quiet
 same-as    --verbose
@@ -802,6 +860,8 @@ link       --at
 link       --no-color
 link       --noprogress
 link       --yes
+link       --perf
+link       [possible values: text, json]
 link       --json
 link       --quiet
 link       --verbose
@@ -823,6 +883,8 @@ summarise  --strict
 summarise  --offline
 summarise  --no-color
 summarise  --noprogress
+summarise  --perf
+summarise  [possible values: text, json]
 summarise  --json
 summarise  --quiet
 summarise  --verbose
@@ -850,20 +912,22 @@ q          --why
 q          --noprogress
 q          --param
 q          --all-versions
-q          --json
+q          --perf
+q          [possible values: text, json]
 q          --idf
 q          [possible values: partition, collection, library]
-q          --quiet
+q          --json
 q          --per-partition
+q          --quiet
+q          --engine-model
 q          --verbose
 q          --backend
 q          [possible values: memory, redb]
-q          --engine-model
 q          --candle-model
 q          --shard
-q          --seed-check
 q          --view
 q          --save
+q          --seed-check
 q          --rerun
 q          --current
 q          --keys
@@ -893,18 +957,20 @@ ask        [possible values: en, de, es, fr, ru]
 ask        --no-color
 ask        --noprogress
 ask        --subject
-ask        --json
+ask        --perf
+ask        [possible values: text, json]
 ask        --templates
 ask        --budget
+ask        --json
 ask        --quiet
 ask        --target
+ask        --save
 ask        --verbose
+ask        --answer
 ask        --backend
 ask        [possible values: memory, redb]
-ask        --save
-ask        --answer
-ask        --shard
 ask        --at
+ask        --shard
 ask        --seed-check
 ask        --yes
 ask        --keys
@@ -932,16 +998,18 @@ measure    --analyzer
 measure    --no-color
 measure    --noprogress
 measure    --param
-measure    --json
 measure    --min-n
-measure    --quiet
+measure    --perf
+measure    [possible values: text, json]
+measure    --json
 measure    --seed
 measure    --allow-lossy
+measure    --quiet
+measure    --dry-run
 measure    --verbose
+measure    --at
 measure    --backend
 measure    [possible values: memory, redb]
-measure    --dry-run
-measure    --at
 measure    --shard
 measure    --seed-check
 measure    --help
@@ -968,6 +1036,8 @@ assess     --dry-run
 assess     --no-color
 assess     --at
 assess     --noprogress
+assess     --perf
+assess     [possible values: text, json]
 assess     --json
 assess     --quiet
 assess     --verbose
@@ -998,19 +1068,21 @@ lib        --layout
 lib        [possible values: single, by-view, by-expression, by-collection, by-time, by-query]
 lib        --noprogress
 lib        --budget
-lib        --json
+lib        --perf
+lib        [possible values: text, json]
 lib        --group-by
+lib        --json
 lib        --quiet
-lib        --verbose
 lib        --window
 lib        --as-of
+lib        --verbose
 lib        --backend
 lib        [possible values: memory, redb]
-lib        --shard
 lib        --target-revision
 lib        --agent
-lib        --seed-check
+lib        --shard
 lib        --clock
+lib        --seed-check
 lib        --closure
 lib        [possible values: full, ref]
 lib        --with-views
@@ -1045,6 +1117,8 @@ schema     --strict
 schema     --offline
 schema     --no-color
 schema     --noprogress
+schema     --perf
+schema     [possible values: text, json]
 schema     --json
 schema     --quiet
 schema     --verbose
@@ -1067,6 +1141,8 @@ migrate    --strict
 migrate    --offline
 migrate    --no-color
 migrate    --noprogress
+migrate    --perf
+migrate    [possible values: text, json]
 migrate    --json
 migrate    --quiet
 migrate    --verbose
@@ -1094,19 +1170,21 @@ tel        --no-color
 tel        --sketch
 tel        --noprogress
 tel        --qs
-tel        --json
+tel        --perf
+tel        [possible values: text, json]
 tel        --series
-tel        --quiet
+tel        --json
 tel        --window
+tel        --quiet
 tel        --rate
+tel        --margin
 tel        --verbose
 tel        --backend
 tel        [possible values: memory, redb]
-tel        --margin
 tel        --each
 tel        --shard
-tel        --seed-check
 tel        --with
+tel        --seed-check
 tel        --with-instrument
 tel        --during
 tel        --trigger
@@ -1147,6 +1225,8 @@ bund       --no-color
 bund       --timeout-ms
 bund       --max-inferences
 bund       --noprogress
+bund       --perf
+bund       [possible values: text, json]
 bund       --json
 bund       --quiet
 bund       --verbose
@@ -1168,6 +1248,8 @@ lsp-server --strict
 lsp-server --offline
 lsp-server --no-color
 lsp-server --noprogress
+lsp-server --perf
+lsp-server [possible values: text, json]
 lsp-server --json
 lsp-server --quiet
 lsp-server --verbose
@@ -1187,6 +1269,8 @@ keygen     --strict
 keygen     --offline
 keygen     --no-color
 keygen     --noprogress
+keygen     --perf
+keygen     [possible values: text, json]
 keygen     --json
 keygen     --quiet
 keygen     --verbose
@@ -1207,6 +1291,8 @@ sign       --strict
 sign       --offline
 sign       --no-color
 sign       --noprogress
+sign       --perf
+sign       [possible values: text, json]
 sign       --json
 sign       --quiet
 sign       --verbose
@@ -1231,6 +1317,8 @@ verify     --strict
 verify     --offline
 verify     --no-color
 verify     --noprogress
+verify     --perf
+verify     [possible values: text, json]
 verify     --json
 verify     --quiet
 verify     --verbose
@@ -1258,18 +1346,20 @@ keys       --no-color
 keys       --not-before
 keys       --noprogress
 keys       --not-after
-keys       --json
 keys       --kid
+keys       --perf
+keys       [possible values: text, json]
 keys       --after
-keys       --quiet
+keys       --json
 keys       --compromised
+keys       --quiet
+keys       --reason
 keys       --verbose
 keys       --backend
 keys       [possible values: memory, redb]
-keys       --reason
 keys       --out
-keys       --shard
 keys       --rewrite
+keys       --shard
 keys       --seed-check
 keys       --help
 bench      --config
@@ -1289,6 +1379,8 @@ bench      --offline
 bench      --out
 bench      --no-color
 bench      --noprogress
+bench      --perf
+bench      [possible values: text, json]
 bench      --json
 bench      --quiet
 bench      --verbose

@@ -347,23 +347,7 @@ fn heard(p: &Pass, stage: Stage) -> (u64, u64, u64) {
 
 /// A stage's unit of work (§3).
 pub fn unit_of(stage: Stage) -> &'static str {
-    match stage {
-        Stage::IngestTel => "record",
-        Stage::IngestText => "part",
-        Stage::IngestDoc => "unit",
-        Stage::IngestLib => "file",
-        Stage::Index => "token",
-        Stage::Append => "record",
-        Stage::LedgerClaim => "claim",
-        Stage::LedgerQuote => "quote",
-        Stage::Check => "unit",
-        Stage::Query => "query",
-        Stage::Pack => "pack",
-        Stage::Measure => "measure",
-        Stage::Sign | Stage::Verify => "signature",
-        Stage::Model => "call",
-        _ => "unit",
-    }
+    stage.unit()
 }
 
 /// Every stage the passes heard do work, in §3's order, each over its own busy time; less the

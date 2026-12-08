@@ -43,6 +43,7 @@ These apply to every subcommand, in any position on the command line.
     ([`--offline`], [Hard-fail rather than send anything off the machine.]),
     ([`--no-color`], [Disable colour.]),
     ([`--noprogress`], [Disable progress bars, whatever the terminal is.]),
+    ([`--perf[=json]`], [When the command ends, print how fast each stage went to stderr: units, bytes, operations, the stage's own rate, and p50, p90, p99 and maximum latency. `--perf=json` prints one JSON object, schema `smysl-perf/1`. Never on stdout, which stays byte-equal with and without it (RFC SMYSL-11 PF-4).]),
     ([`--backend BACKEND`], [`memory` (default) or `redb`: which store a CBOR log is read and written through. `redb` needs a build with `--features store-redb`.]),
     ([`--shard ALIAS`], [On a library: read only these shards, as one store; repeatable, `all` for every shard. A reference into a shard not named is `SMY-W500`, naming the shard it waits on, rather than `SMY-E060`. For commands that read; a write is refused.]),
     ([`--json`], [Machine-readable output.]),

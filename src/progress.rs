@@ -342,8 +342,21 @@ pub struct Spinner {
 
 const FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+/// What a spinner shows beside its elapsed time, read now and then on the painting thread: a
+/// rate, as `ingest` shows its stage's over the last 10 s (RFC SMYSL-11 §5.4). `None` shows
+/// nothing.
+pub type Rate = Box<dyn Fn() -> Option<String> + Send>;
+
+/// Frames between two readings of a spinner's [`Rate`]: about a second.
+const RATE_EVERY: usize = 11;
+
 impl Spinner {
     pub fn new(style: Style, label: impl Into<String>) -> Spinner {
+        Spinner::with_rate(style, label, None)
+    }
+
+    /// A spinner that also shows `rate`, when there is one.
+    pub fn with_rate(style: Style, label: impl Into<String>, rate: Option<Rate>) -> Spinner {
         let label = Arc::new(Mutex::new(label.into()));
         let running = Arc::new(AtomicBool::new(true));
         let started = Instant::now();
@@ -355,9 +368,15 @@ impl Spinner {
             std::thread::spawn(move || {
                 let mut frame = 0usize;
                 let mut width = 0usize;
+                let mut shown = String::new();
                 while running.load(Ordering::Relaxed) {
                     let text = label.lock().map(|l| l.clone()).unwrap_or_default();
-                    let secs = format!("{:.0}s", started.elapsed().as_secs_f64());
+                    if frame.is_multiple_of(RATE_EVERY) {
+                        if let Some(r) = rate.as_ref().and_then(|f| f()) {
+                            shown = format!(" · {r}");
+                        }
+                    }
+                    let secs = format!("{:.0}s{shown}", started.elapsed().as_secs_f64());
                     let f = FRAMES[frame % FRAMES.len()];
                     let painted = if color {
                         format!("\u{1b}[36m{f}\u{1b}[0m")

@@ -1230,6 +1230,7 @@ asserts byte-identical output across all sixteen runs per operation:
 xtask determinism (rule D)
   matrix: 8 permutations
   19 operations registered: rule D's five, and 14 since
+  meter axis: every second pass runs with --perf
   pack: identical across 16 runs
   salience: identical across 16 runs
   merge: identical across 16 runs

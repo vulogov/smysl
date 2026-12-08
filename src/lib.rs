@@ -367,6 +367,62 @@ pub mod perf {
         let origin = std::time::Instant::now();
         Box::new(move || u64::try_from(origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
     }
+
+    /// The job label [`to_series`] gives a program's own performance series.
+    #[cfg(feature = "tel")]
+    pub const JOB: &str = "smysl";
+
+    /// A program's performance as smysl telemetry (RFC SMYSL-11 §5.4): `snapshot` read as one
+    /// Prometheus scrape of [`Snapshot::to_prometheus`], taken at `now_ms` from the target
+    /// `job="smysl"`, `instance=instance`, and recorded as `prom` series after `history`, as
+    /// `smysl tel read` records a scrape. One series per stage and measure, a sample each.
+    ///
+    /// The time is the caller's (guarantee A2), and so is the store: writing the series into
+    /// one is the program's choice (G4). The scrape is read by smysl's own reader, so under an
+    /// observing meter it is `ingest.tel` work like any other. [`Unrecorded`] is the history of
+    /// a program's first scrape; after that, the substrate it records into
+    /// (`smysl::tel::scrape::SubstrateHistory`).
+    #[cfg(feature = "tel")]
+    pub fn to_series(
+        snapshot: &Snapshot,
+        now_ms: u64,
+        instance: &str,
+        history: &impl smysl_tel::scrape::History,
+    ) -> Result<smysl_tel::scrape::Scraped, smysl_tel::scrape::ScrapeError> {
+        use smysl_tel::readers::prom;
+        use smysl_tel::scrape::{self, ScrapeError};
+        let text = snapshot.to_prometheus();
+        let read = prom::read(&text, &[("instance", instance), ("job", JOB)])
+            .map_err(|e| ScrapeError::Unit(e.to_string()))?;
+        let mut out = scrape::record(
+            &read,
+            now_ms,
+            &scrape::instrument_key(JOB, instance),
+            history,
+        )?;
+        out.measured_at("exporter", &scrape::origin_key(JOB, instance))?;
+        Ok(out)
+    }
+
+    /// The history of a series nothing has recorded yet: no sample before, none live.
+    #[cfg(feature = "tel")]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Unrecorded;
+
+    #[cfg(feature = "tel")]
+    impl smysl_tel::scrape::History for Unrecorded {
+        fn before(
+            &self,
+            _series: &smysl_core::Uid,
+            _t_ms: u64,
+        ) -> Result<Option<smysl_series::Sample>, smysl_series::Error> {
+            Ok(None)
+        }
+
+        fn live(&self, _t_ms: u64) -> Result<Vec<(smysl_core::Uid, String)>, smysl_series::Error> {
+            Ok(Vec::new())
+        }
+    }
 }
 
 /// In `lib.rs` rather than a file of its own: rule A reads every other file under `src/` as the
@@ -434,8 +490,7 @@ pub mod translate {
             let request = Request::new(&self.model, p.user)
                 .with_system(p.system)
                 .with_max_output(MAX_OUTPUT);
-            self.provider
-                .complete(&request)
+            smysl_provider::complete(self.provider, &request)
                 .map(|c| c.text)
                 .map_err(|e| TranslateError::Provider(e.to_string()))
         }

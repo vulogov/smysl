@@ -34,6 +34,26 @@ sizing residual on German, the Ollama arm's model size; questions still unread, 
 name the store does not write, GE-T7 on a thousand real works, and the ones only people can
 close. None of it moved in 1.21.
 
+### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
+
+- **`--perf` on every command.** When the command ends, each stage that did anything is printed
+  to stderr: units, bytes, operations, the stage's own rate, and p50, p90, p99 and maximum
+  latency. `--perf=json` prints one object, schema `smysl-perf/1`. Stdout is byte-equal with and
+  without it, and `cargo xtask determinism` now checks that for every operation it registers: the
+  second pass in each environment runs with `--perf` (PF-4).
+- **`Snapshot::to_prometheus()`**: the text exposition format, for a program to serve from an
+  endpoint of its own. smysl opens no socket.
+- **`smysl::perf::to_series`** (with `tel`): a snapshot as `prom` series, read and recorded as
+  `smysl tel read` records a scrape, so a program can keep its own performance as smysl telemetry.
+  `Unrecorded` is the history of its first scrape.
+- **The `model` stage.** `smysl_provider::complete` times every model call where it is made: each
+  attempt an operation, each call that reached a provider a unit. Model time is never inside
+  another stage's.
+- `ingest`'s spinner shows its stage's rate over the last 10 s, and `lib import` gains a spinner
+  that does too.
+- `Stage::unit()`: a stage's unit of work, singular. A percentile is capped at the stage's longest
+  operation: one could be reported above it, as the top of its histogram bucket.
+
 ### Fixed: an edge from a label with `--` in it
 
 - **`@rel` read the first `--` as the arrow.** A label may contain `--` (`ident` allows any run
