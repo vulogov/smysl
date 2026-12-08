@@ -1,0 +1,347 @@
+# RFC SMYSL-11 — performance: rates at a release cut, and live in the library
+
+**Author:** Vladimir Ulogov
+**Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
+the text below is amended to match. PF-P1 in progress on `perf/smysl-11`. Written before the
+1.22 release cut, which it blocks only in that the cut carries the first baseline (§8, PF-P5).
+**Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
+that never installs a probe gives the same bytes, the same API and the same diagnostics as
+before.
+**Crates:** `smysl-core` (`perf`: the `Meter` trait, `observe`, the `Recorder`, §5.2), the
+facade (`smysl::perf`, and the one clock it offers), a new `smysl-bench` (the workloads and the
+runner, reached by the CLI through the facade, rule A), the CLI (`smysl bench`, `--perf`), and
+call sites in `smysl-ingest`, `smysl-text`, `smysl-lib`, `smysl-tel`, `smysl-series`,
+`smysl-graph`, `smysl-check`, `smysl-retrieve`, `smysl-embed`, `smysl-query`, `smysl-pack`,
+`smysl-measure`, `smysl-sign` and `smysl-provider`.
+**Amends:** READINESS §6, which says the scaling tests are "worth running at a release cut" and
+leaves that to whoever remembers.
+**License:** MPL-2.0.
+**Evidence baseline:** `dev/1.22.0` at `a941707`. Every code pointer below was read there.
+
+---
+
+## 1. Summary
+
+smysl measures how its operations *scale*, and nothing else about its speed.
+`scripts/bench-scaling.py` and the `#[ignore]`d `tests/scaling.rs` in `smysl-check`,
+`smysl-graph`, `smysl-pack` and `smysl-thread` report the ratio per doubling of the store.
+That found two quadratic paths (READINESS §6), and it is the right instrument for that.
+
+It cannot answer the questions a user asks before deploying smysl:
+- how many claims a second a ledger takes;
+- how many log lines, spans, pages or chat messages a second it ingests;
+- what one agent tool call costs on the user's own machine.
+
+It also leaves smysl no way to tell a running program how fast it is going.
+
+This RFC adds two things that share one set of definitions:
+
+| Part | What | For whom |
+|---|---|---|
+| **A. Rates at a release cut** (§4) | `smysl bench`: fixed, seeded workloads; one rate per stage; a JSON baseline per release and machine; a comparison that flags a fall | The maintainer at a cut; a user sizing a deployment |
+| **B. Live performance data** (§5) | `smysl::perf`: counters, rates over sliding windows, and latency histograms, per stage, read while the program runs | Any program embedding the library; the CLI's `--perf` |
+
+Part A *is* Part B run on a fixed workload. A rate in a baseline and a rate a running
+program reads are computed by the same code, so they are comparable.
+
+### 1.1 What is not measured, and why
+
+"Decisions a second" is not a smysl rate. In GE-M7 (RFC SMYSL-10) an agent's decision takes
+3 to 10 s of model time on `qwen2.5:14b-instruct`, and smysl's share is milliseconds. A
+decision rate would measure the model. smysl's own number for an investigation is its
+**overhead per agent step** (§4.7): what a tool call costs in smysl, with the model's time
+excluded. Model time is the `model` stage, timed at the provider's call site (`usage` holds
+tokens, not durations), and Part B reports it beside smysl's own, kept apart (§5.3).
+
+## 2. Invariants
+
+| | Requirement | How this RFC meets it |
+|---|---|---|
+| **G1. Semver and format** | `smysl/1.0`; `cargo-semver-checks`; `API_CONTRACT.md` | New module, new crate, new command, new flag. No record or wire change. No existing signature changes: a meter is installed for a scope, never passed through an existing API. The API goldens (`tests/public-api.txt`, `public-api-pure.txt`) and the contract's name counts are updated with the module. `Meter` is open, so an embedder can forward to their own metrics; a method added later has a default that does nothing. |
+| **G2. Purity** | Rule B; the clock bans of `xtask/src/purity.rs` (`CRATE_SYMBOLS`) | The pure crates count; they never time. A call site reports to `smysl_core::perf`, which reads no clock: the `Recorder` is given one. `smysl-measure`, `smysl-tel`, `smysl-series` and `smysl-sign` keep their bans on `Instant` and `SystemTime` unchanged. |
+| **G3. Determinism** | Rule D; `xtask determinism` | A meter cannot reach an output: `done` and `end` return `()`, `begin`'s ticket is opaque and only handed back, and no call site branches on a meter. Outputs are byte-equal with a meter and without (PF-4). |
+| **G7. No global state** | Guarantee A2 (`SMYSL_ARCHITECTURE_RFC.md:601`, `src/lib.rs`): no global state; clocks are passed in | A meter is the caller's, for a scope: `perf::observe(meter, \|\| …)` installs it on this thread for the closure and puts back what was there, also on a panic. No process-wide slot. The `Recorder` takes its clock as an argument; the facade's `perf::monotonic()` is one a caller may choose. A2's wording in `src/lib.rs` gains that sentence. |
+| **G4. Epistemic safety** | Rule M | Performance data is not evidence about the world a store describes. It is never written into a store unless the user asks for an export (§5.4), and an export is a telemetry store of its own, attributed to the process that measured it. |
+| **G5. Honest numbers** | Measured, not reasoned | A rate is a median over repeats with its spread. A debug build is refused, as `bench-scaling.py` refuses one. Rates from two machines are never compared; the machine's fingerprint is in every result. |
+| **G6. Cost when off** | Near zero | No meter observing: each call site is one thread-local read and a branch. PF-3 measures it. |
+
+## 3. Stages and their units
+
+One vocabulary for both parts. A **stage** is an operation smysl performs; each has one
+**unit of work**, counted where the work is done.
+
+| Stage | Unit of work | Also counted | Call site |
+|---|---|---|---|
+| `ingest.tel` | record (span, log line, metric sample, change snapshot) | units written, bytes read | `smysl-tel` readers; `smysl-series` `Substrate::add` and `EventStore::add_events` |
+| `ingest.text` | part (chapter, verse, message, …) | bytes, tokens | `smysl-text` `Library::add` and `Library::append` (`text add`, `text append`) |
+| `ingest.doc` | unit staged | bytes, attestations | `smysl-ingest`: `Session::ingest`, `stage::prepare*`, `import::from_csv` |
+| `ingest.lib` | file imported | bytes, units, inclusion-closure size | `smysl-lib` import (`lib import`) |
+| `index` | token indexed | parts | `smysl-text` index; `smysl-retrieve` postings |
+| `append` | record appended to a store | bytes, duplicates refused | `smysl-graph` `Store::append`; the redb shard's `append` |
+| `ledger.claim` | claim or hypothesis made | quotes, grounds | `smysl-tel` `investigate::hypothesis` (built, not yet appended) |
+| `ledger.quote` | quote verified | mismatches | `smysl-core`: `quote::verify_with` (a text quote against its source) and rule TQ, `rule_tq_violations` (a numeric quote against its unit) |
+| `check` | unit checked | per pass (integrity, epistemic, …) | `smysl-check` `check` |
+| `query` | query answered | units scanned, results | `smysl-query` planner and `exec`; `smysl-retrieve` (BM25); `smysl-embed` with `smysl-query` `exec` (semantic) and `fuse` (hybrid) |
+| `pack` | pack built | units considered, budget | `smysl-pack` |
+| `measure` | measure computed | tokens read | `smysl-measure` |
+| `sign` / `verify` | signature made / checked | bytes | `smysl-sign` `sign_record` / `verify_record` |
+| `model` | provider call | tokens in and out | `smysl-provider`, timed at the call (`usage` keeps tokens, not durations) |
+
+**Counting.** A stage's units are counted once, where its work is done. A latency is
+inclusive: `check` includes the quotes it verifies, which are also counted as `ledger.quote`
+units, as quotes, not as checks. `model` is never inside another stage's latency: a stage that
+calls a model (`Session::ingest`) ends its own span before the call and starts another after,
+so `ingest.doc`'s latency is smysl's alone.
+
+**The headline rate is a ledger step:** build a hypothesis with two numeric quotes and two
+grounds (`ledger.claim`), append it to the store (`append`), and verify its quotes by rule TQ
+(`ledger.quote`), as GE-M7's arm (b) does at every hypothesis. Rule TQ runs when a store is
+read, not at append (`investigate.rs`: "Rule TQ is applied when the store is read"), so the
+benchmark composes the three steps explicitly and reports them as one rate, **ledger steps a
+second**, with each part's own rate beside it. Text quotes (`quote::verify_with`, what a
+document analysis checks at every finding) are reported as their own rate on W-D.
+
+## 4. Part A: `smysl bench`
+
+### 4.1 What runs
+
+```
+smysl bench [--workload all|tel|text|doc|lib|ledger|check|query|sign] [--size s|m|l]
+            [--repeats 5] [--json FILE] [--against BASELINE] [--seed S]
+```
+
+Each workload is generated from a seed, so two runs of one seed process the same bytes, and
+the workload's BLAKE3 digest is in the result to prove it. The sizes are chosen so `s` runs in
+seconds in CI, `m` in about a minute, and `l` at a release cut.
+
+### 4.2 Workloads
+
+| Workload | What it is | Sizes (s / m / l) |
+|---|---|---|
+| **W-T. A telemetry incident** | Services calling each other, as in Train-Ticket: spans with parents, log lines from templates with variables, metric samples at 1 s, and Kubernetes change snapshots, around one injected fault | 10³ / 10⁵ / 10⁶ records |
+| **W-D. A book** | A generated text with parts at three levels (book, chapter, verse), drawn from a fixed word list with Zipf frequencies so the index sees realistic skew, in several scripts so normalisation does real work | 0.1 / 5 / 50 MB |
+| **W-C. A conversation** | A chat export of messages with speakers and replies, as `telegram/1` JSON, which `smysl-text`'s reader takes in (`fixtures/library/readers/telegram.json` is its shape; `chat-wire` is what a chat `text add` emits, not an input) | 10³ / 10⁵ / 10⁶ messages |
+| **W-L. A library** | Many small documents with inclusions between them, imported as a library | 10² / 10³ / 10⁴ files |
+| **W-S. A store** | `bench-scaling.py`'s shape, ported to Rust and seeded: claims grounded on predecessors with depth and fan-out, payload fields, rebuttals, and hypotheses with numeric quotes for the ledger step. One generator, used by `smysl bench` and by the `scaling.rs` tests alike | 10³ / 10⁴ / 10⁵ units |
+| **W-Q. Queries** | A fixed set over W-D and W-S: lexical, sq, pack at three budgets; semantic only with `embed-tiny`, reported apart | 10² queries |
+
+The repository's own fixtures (the Bible slices and chat exports in `fixtures/library/`) run as
+a realism check beside W-D and W-C. Their rates are reported, not baselined: they are too small
+to time well.
+
+A real case, such as one of GE-M7's Train-Ticket cases, may be run with `--data DIR`. It is
+reported apart and never baselined, because its data is not in the repository.
+
+### 4.3 Method
+
+- **Release build only.** A binary built with `debug_assertions` refuses, with a message saying
+  why (`bench-scaling.py` only looks for `target/release`).
+- **Warm-up.** One untimed pass first.
+- **Repeats.** Five timed passes. The result is the median rate, with the minimum, maximum and
+  coefficient of variation. A rate whose CV is above 10 % is marked unstable.
+- **One thread.** The library is synchronous; the stages run on the caller's thread, so the
+  rate is the code's. (The only pool is `lingua`'s, inside language detection.)
+- **Latency** for `query`: p50, p90 and p99 over the query set.
+- **Fingerprint.** CPU model, cores, memory, OS, `rustc` version, the commit, the feature set and
+  the build profile. Two results are comparable only if their fingerprints match apart from
+  the commit.
+
+### 4.4 The result
+
+JSON, schema `smysl-bench/1`. Per stage: the unit of work, the median rate, the spread, the
+latency percentiles where they apply, the workload's digest, and the bytes and units
+processed. A plain-text table goes to stdout; progress bars go to stderr, as for every long
+command, unless `--noprogress`.
+
+### 4.5 At a release cut
+
+1. Run `smysl bench --size l --json` on the release machine.
+2. Compare it with the previous release's baseline, from the same fingerprint, with
+   `--against`. A stage is **flagged** when its median falls by more than 10 % *and* by more than
+   three times the larger CV of the two runs. A flag is reported, not a failure: the cut goes
+   on, and the changelog says which rate fell and why.
+3. Commit the new baseline to `Documentation/perf/<version>-<fingerprint>.json`, and the
+   headline rates to the changelog's release entry.
+
+CI runs `--size s` on every push for one reason only: to keep the command working. Its rates
+are discarded, since shared runners time too noisily to compare (READINESS §6). It is a new
+job, `bench-smoke`, on Linux, macOS and Windows, after a release build of the CLI; the build's
+time does not count toward PF-1.
+
+### 4.6 Sizing
+
+`smysl bench --estimate FILE` reads a description of a deployment and answers with how much of
+one core it needs. The description gives the arrival rate per stage: log lines a second,
+claims an hour, books a day, queries a minute. The answer is the sum, over stages, of the
+needed rate divided by the measured rate, with the stage that dominates named. It is a
+first-order estimate, and says so: it ignores contention and caches, and it assumes the
+workload looks like W-T, W-D or W-C.
+
+### 4.7 Overhead per agent step
+
+GE-M7's harness times a whole run, model included (`secs` in `runs.jsonl`), and M7-P5c runs
+frozen (RFC SMYSL-10 A21-1), so its runs carry no per-call times and gain none. After M7-P5c,
+the harness gains a per-call timer around each tool's execution, with the model's request
+excluded, and a separate run measures it: 10 of M7-P5c's cases, arms (a) and (b). Arm (b)
+against arm (a) gives what the smysl ledger adds to an investigation, per step. It scores
+nothing and changes nothing M7-P5c reports.
+
+## 5. Part B: live performance data in the library
+
+### 5.1 What a program sees
+
+```rust
+use std::sync::Arc;
+use smysl::perf::{monotonic, observe, Recorder, Stage};
+
+let rec = Arc::new(Recorder::new(monotonic()));   // the caller chooses the clock (A2)
+observe(rec.clone(), || {
+    // … the program ingests, appends, checks, queries …
+});
+let s = rec.snapshot();   // from any thread, while the work runs or after
+for st in &s.stages {
+    println!("{}: {} done, {:.0}/s over 10 s, p99 {} ns",
+             st.stage.name(), st.units, st.rate[1], st.latency[1].p99_ns);
+}
+```
+
+A `Snapshot` holds, per stage:
+- **totals** since the recorder started or was reset: units of work, bytes, operations;
+- **rates** over sliding windows of 1 s, 10 s and 60 s (`WINDOWS`), each over the part of the
+  window the recorder has lived;
+- **latency** per operation: p50, p90 and p99 over the same windows and since the start, and
+  the maximum. Percentiles come from a fixed histogram of four buckets to each power of two
+  of nanoseconds, so a reported percentile is never below the true one and at most 25 %
+  above it;
+- **in flight:** operations begun and not ended.
+
+`Recorder::reset()` zeroes it. Reading a snapshot takes each stage's lock in turn and copies;
+it never holds two.
+
+### 5.2 How it is built, and why this way
+
+- **`smysl_core::perf`**, in the core and pure. `Meter` is the trait: `done(stage, units,
+  bytes)`, `begin(stage) -> u64` and `end(stage, ticket)`. The ticket is opaque to the call
+  site, which only hands it back. `Stage` is §3's enum, `#[non_exhaustive]` so a stage can be
+  added in a minor release. (`Probe` was the first name; it already means `x.tel/probe`.)
+- **Scoped, not global** (G7). `observe(meter, f)` puts the meter in a thread-local for the
+  closure and puts back what was there after, also on a panic, so scopes nest. `done(…)` and
+  `span(stage)`, which a call site uses, find it there; with none, a call site costs a
+  thread-local read and a branch (G6). A library thread doing a scope's work (the redb store's,
+  the ingest journal's) carries it: `current()` on the way in, `observe` inside.
+- **The `Recorder`** is in the core too, because it reads no clock: it is given one, a
+  function returning nanoseconds (`Clock`). The facade's `perf::monotonic()` is the one it
+  offers, built on `Instant`; the facade is not under the clock bans. Each stage has its own
+  lock, so two stages never contend; whether one stage's lock costs too much on a hot path is
+  PF-3's to say, and per-thread counters are the change if it does.
+- **Call sites** are one line each, at the boundaries §3 names, never inside an inner loop.
+  A stage reports its units in batches where its natural unit is small: a reader reports
+  every 1,024 records, not each one.
+
+### 5.3 What is kept apart
+
+- **Model time** is not smysl's. `model` is a stage of its own, timed at the provider's call,
+  and a snapshot never adds it into another stage's latency (§3, Counting). An
+  investigation's view is therefore "smysl took 40 ms of this step, the model 6.2 s", not one
+  blended number.
+- **I/O wait** is inside a stage's latency where the stage does I/O (the redb store, the
+  object store). The snapshot says which stages do, so a slow disk is not read as slow code.
+
+### 5.4 Getting it out
+
+- **The CLI.** `--perf` on any command prints the snapshot to stderr when the command ends.
+  `--perf=json` prints it as JSON. Long commands (`ingest`, `lib import`, `tel`) also show
+  the 10 s rate in their progress bar.
+- **Prometheus text.** `Snapshot::to_prometheus()` returns the exposition format, so a host
+  program can serve it from its own endpoint. smysl opens no socket (rule B).
+- **Its own telemetry.** `Snapshot::to_series(now_ms)`, with the `tel` feature, returns
+  samples as `smysl-series` series: one per stage and measure, at one sample a window, stamped
+  with the time the caller passes (A2). A program can keep its own performance
+  as smysl telemetry, and investigate a slowdown with smysl itself. Writing them into a store
+  is the program's choice (G4).
+
+## 6. Gates (pre-registered)
+
+| Gate | Statement | Fails means |
+|---|---|---|
+| **PF-1. It runs** | `smysl bench --size s` passes in CI's `bench-smoke` job on Linux, macOS and Windows, in under 2 minutes after the build | The command is not ready to ship |
+| **PF-2. Repeatable** | On the release machine, three runs of `--size m` a day apart: the headline rate's CV across runs ≤ 5 %, and every other stage's ≤ 10 % | The rates are noise; the release comparison (§4.5) cannot flag anything real |
+| **PF-3. Cheap** | On the release machine, the ledger step (§3) observed by a `Recorder` is at most 2 % slower than unobserved; unobserved, it is within the noise of the same workload at the parent commit, which has no call sites | Part B costs too much to leave on |
+| **PF-4. Invisible** | Outputs are byte-equal with a meter and without: in PF-P1, a test runs the ledger step and `check` both ways and compares the bytes; from PF-P4, `xtask determinism` gains a meter axis (each op also run with `--perf`, stdout compared across the two) | A meter reaches an output (G3); the design is wrong, not tuned |
+| **PF-5. Agrees with itself** | On W-S, the rate a running program reads over 10 s and the rate `smysl bench` reports differ by ≤ 5 % | Part A and Part B are not measuring the same thing |
+| **PF-6. Agrees with the scaling tests** | For `check` and `pack`, the two stages both instruments time: per-call time at sizes doubling from 1k to 16k units, from `smysl bench` on W-S, gives the ratios per doubling of the `scaling.rs` tests within 10 % | One of the two instruments is wrong |
+| **PF-7. Same workload** | One seed gives one workload digest on all three platforms of `bench-smoke` | The workloads are not what §4.2 says |
+
+## 7. Questions for R1
+
+1. **Where the clock lives.** Settled in R1 (§10, R1-1): passed in; the facade offers one.
+2. **The global probe.** Settled in R1 (§10, R1-1): no global; a meter is scoped. Two stores in
+   one process can be observed by two recorders, in two scopes.
+3. **`--estimate`.** Worth shipping as first-order, or does it get read as a guarantee?
+4. **The 10 % flag.** Right for a release, or should the headline have a tighter one?
+5. **Baselines in the repository.** One JSON per release per machine. Is the history worth the
+   files?
+
+## 8. Phases
+
+| Phase | What | Exit |
+|---|---|---|
+| **PF-P1** | `Meter`, `Stage`, `observe`, `span`, `done`, `Recorder`, `Snapshot`, the facade's `perf` and `monotonic`; call sites for `ledger.claim`, `ledger.quote`, `append` and `check`; A2's sentence in `src/lib.rs`; the API goldens | PF-4's test; PF-3 once the machine is free |
+| **PF-P2** | `smysl-bench`, reached through the facade (rule A), with W-S ported and seeded and the ledger step; `smysl bench` with JSON, fingerprint, repeats, and the debug refusal | PF-1, PF-5, PF-6 |
+| **PF-P3** | The ingest stages and W-T, W-D, W-C, W-L; `index`, `query`, `pack`, `measure`, `sign` and W-Q | PF-7; every stage of §3 reported |
+| **PF-P4** | `--perf`, Prometheus text, `to_series`, the progress bars' rate; the `model` stage from `usage` | Part B complete |
+| **PF-P5** | `--against`, `--estimate`; the first baseline at the 1.22 cut; GE-M7's per-call timer and the overhead per agent step (§4.7) | PF-2; READINESS §6 amended |
+
+## 9. Amendments
+
+None yet.
+
+## 10. R1 (2026-12-07)
+
+R1 read the draft against `dev/1.22.0` at `a941707`, by grep and reading only. What held: the
+design passes `check-purity` as written (smysl-core has no symbol ban, and the four clock bans
+are untouched); stdout-only output with `--perf` on stderr makes "invisible" provable; the
+`scaling.rs` tests, READINESS §6, `text add`/`append`, `lib import`, `from_csv`, sign and verify,
+the planner, the index and the postings are where §3 said; a new `#[non_exhaustive]` enum and
+module are additive, with `pub mod translate` as precedent. What it found, and how each is
+settled; the text above is amended to match.
+
+- **R1-1. A2.** The global slot broke guarantee A2 ("no global state … clocks and randomness
+  are passed in"), which the draft did not mention; and a fat `&'static dyn` cannot be one
+  atomic load without `unsafe`, which both crates forbid. **Settled** (the author's decision):
+  a meter is scoped to a closure on a thread (`observe`), and the `Recorder` is given its
+  clock. New invariant G7; G6 restated.
+- **R1-2. The headline measured a path that does not exist.** Rule TQ runs when a store is
+  read, not at append; TQ checks numeric quotes against payloads, while text quotes are
+  `quote::verify`; W-S had no quotes. **Settled:** the headline is the ledger step, composed
+  explicitly (§3); text quotes are their own rate; W-S gains hypotheses with quotes.
+- **R1-3. Model time is not in `usage`,** which keeps tokens and a timestamp per run.
+  **Settled:** `model` is timed at the provider's call; `smysl-provider` is in the header.
+- **R1-4. Nested stages were undefined** (`ingest` calls a model; `check` runs TQ).
+  **Settled:** §3's counting rule: units once where done, latency inclusive, model time never
+  inside another stage.
+- **R1-5. PF-4 was not testable at its phase,** the determinism matrix having no on/off axis.
+  **Settled:** a library test in PF-P1, the matrix's meter axis in PF-P4.
+- **R1-6. PF-3 compared against a build that cannot exist.** **Settled:** against the parent
+  commit.
+- **R1-7. §4.7 contradicted the freeze.** M7-P5c's runs carry no per-call times. **Settled:** a
+  separate run after M7-P5c, 10 cases, arms (a) and (b).
+- **R1-8. Call sites named wrongly:** retrieve is BM25 only; there is no `stage` function; the
+  investigation builders append nothing; the series append is `Substrate::add`. **Settled:**
+  §3 corrected, and `append` added as a stage of its own.
+- **R1-9. `chat-wire` is output, not input.** **Settled:** W-C generates `telegram/1` JSON.
+- **R1-10. W-S had no seed, is Python, and differs from the `scaling.rs` stores.** **Settled:**
+  ported, seeded, one generator for both.
+- **R1-11. PF-6 compared unlike things** (×10 sizes, stages bench does not have). **Settled:**
+  `check` and `pack` only, per-call time at doubling sizes.
+- **R1-12. PF-1 and PF-7 needed a CI job that does not exist.** **Settled:** `bench-smoke`,
+  three platforms, build time excluded.
+- **R1-13. Rule A, the API goldens and the contract** were not addressed, and an open trait
+  binds later methods. **Settled:** G1 and the header: the CLI reaches `smysl-bench` through
+  the facade; goldens and counts updated with the module; `Meter` stays open, later methods
+  with defaults.
+- **R1-14. Smaller.** G3 said every method returns `()`, but `begin` returns a ticket (G3
+  restated); "Probe" already names `x.tel/probe` (renamed `Meter`); per-thread counters were
+  justified by contention a synchronous library does not have (a lock per stage, PF-3 to say
+  more); `--threads` undefined (dropped); the histogram's resolution unstated (§5.1);
+  `bench-scaling.py` does not detect a debug build (§4.3 checks `debug_assertions`).

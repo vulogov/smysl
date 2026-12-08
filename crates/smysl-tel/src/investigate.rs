@@ -122,6 +122,7 @@ pub fn hypothesis(
     target: Option<Uid>,
     grounds: Vec<Uid>,
 ) -> UnitCore {
+    smysl_core::perf::done(smysl_core::perf::Stage::LedgerClaim, 1, claim.len() as u64);
     let status = if grounds.is_empty() {
         Status::Speculative
     } else {

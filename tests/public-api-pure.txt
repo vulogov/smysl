@@ -302,4 +302,7 @@ pub use smysl::verify_pack
 pub use smysl::view_roots
 pub use smysl::withdrawal_authorised
 pub use smysl::write_surface
+pub mod smysl::perf
+pub use smysl::perf::<<smysl_core::perf::*>>
+pub fn smysl::perf::monotonic() -> smysl_core::perf::Clock
 pub const smysl::VERSION: &str

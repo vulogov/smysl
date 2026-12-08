@@ -34,6 +34,24 @@ sizing residual on German, the Ollama arm's model size; questions still unread, 
 name the store does not write, GE-T7 on a thousand real works, and the ones only people can
 close. None of it moved in 1.21.
 
+### `smysl::perf`: live performance data (RFC SMYSL-11 PF-P1)
+
+- **A meter for a scope.** `perf::observe(meter, || …)` installs a `Meter` for one closure on
+  one thread, and the library reports to it as it works: `append`, `check`, a ledger claim and
+  each quote rule TQ verifies, with units and bytes, and spans for latency. Nothing is global
+  (A2). Without `observe`, nothing is recorded, and the cost is one thread-local read.
+- **`perf::Recorder`**, a ready `Meter`: per stage, totals, ops in flight, rates over 1, 10
+  and 60 s windows, and p50, p90 and p99 latency from histograms of 4 buckets an octave (within
+  25 %). `snapshot()` can be read from another thread while the work runs. The clock is passed
+  in, so the pure crates stay clock-free; `perf::monotonic()` is the facade's.
+- **A meter changes nothing a check derives** (PF-4): the TEL fixture's rules give the same
+  findings with and without one.
+- **RFC SMYSL-11 drafted and read (R1).** 15 stages are named, covering ingest of telemetry,
+  text, documents and libraries, the index, the ledger, check, query, pack, measure, sign,
+  verify and the model. The headline rate is the ledger step: a hypothesis with two numeric
+  quotes, appended and verified. `smysl bench` follows in PF-P2, and its workloads beyond the
+  store (telemetry, a book, a chat, a library, queries) in PF-P3.
+
 ### Episode similarity: `min=`, and Train Ticket's cause (RFC SMYSL-9 R3-A)
 
 - **`min=N`**, a `tel/minhash/2` key: a template counted fewer than `N` times in its window is

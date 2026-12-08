@@ -412,6 +412,7 @@ impl Store {
     /// instead of leaving a traversal unable to see an edge. The behaviour is pinned by a
     /// counter in a test rather than by timings, which depend on the machine.
     pub fn append(&mut self, records: &[Record]) -> Result<AppendReport, Error> {
+        let _op = smysl_core::perf::span(smysl_core::perf::Stage::Append);
         // Before the duplicate check, before a byte is written: a log does not hold text
         // (OQ-39, `SMY-E452`). A part text or a reading in a log would one day have to be
         // erased to honour a redaction, and rewriting an append-only log resets the very hash
@@ -449,6 +450,11 @@ impl Store {
         }
         if fresh.is_empty() {
             self.union_edge_attestations(&repeated);
+            smysl_core::perf::done(
+                smysl_core::perf::Stage::Append,
+                report.added as u64,
+                report.bytes_written,
+            );
             return Ok(report);
         }
 
@@ -474,6 +480,11 @@ impl Store {
         // the hasher has seen is the log in log order — which is what `log_bytes` concatenates.
         self.log_hasher.update(&bytes);
         self.log_hash = self.log_hasher.finish();
+        smysl_core::perf::done(
+            smysl_core::perf::Stage::Append,
+            report.added as u64,
+            report.bytes_written,
+        );
         Ok(report)
     }
 

@@ -14,7 +14,8 @@
 //! # Guarantees to embedders (§12.3)
 //!
 //! - **A1** No panics on untrusted input.
-//! - **A2** No global state, no implicit I/O.
+//! - **A2** No global state, no implicit I/O. A meter the caller installs for a scope
+//!   ([`perf::observe`]) is the caller's, on that thread, for that closure: not global state.
 //! - **A3** No hidden async - only `smysl-provider` needs a runtime.
 //! - **A4** Typed, `#[non_exhaustive]` errors.
 //! - **A5** Determinism is part of the API: making `pack`, `merge`, `derive_thread`,
@@ -339,6 +340,35 @@ pub use smysl_query as query;
 /// only through the facade). Any configured provider serves — a local Ollama model or a hosted
 /// one — since the call is one `Provider::complete` and nothing about it is provider-specific.
 ///
+/// Performance data (RFC SMYSL-11 §5): `smysl_core::perf`, and the one clock the library
+/// offers for it.
+///
+/// ```
+/// use std::sync::Arc;
+/// use smysl::perf::{monotonic, observe, Recorder, Stage};
+///
+/// let rec = Arc::new(Recorder::new(monotonic()));
+/// observe(rec.clone(), || {
+///     // … the work: ingest, append, check, query …
+///     smysl::perf::done(Stage::Check, 1, 0);
+/// });
+/// let snap = rec.snapshot();
+/// assert_eq!(snap.stage(Stage::Check).map(|s| s.units), Some(1));
+/// ```
+///
+/// In `lib.rs` rather than a file of its own, as [`translate`] is: rule A reads every other
+/// file under `src/` as the CLI's.
+pub mod perf {
+    pub use smysl_core::perf::*;
+
+    /// A monotonic clock for a [`Recorder`]: nanoseconds since this call. The library never
+    /// reads a clock on its own (guarantee A2); this is one a caller may choose to pass in.
+    pub fn monotonic() -> Clock {
+        let origin = std::time::Instant::now();
+        Box::new(move || u64::try_from(origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
+    }
+}
+
 /// In `lib.rs` rather than a file of its own: rule A reads every other file under `src/` as the
 /// CLI's, and this is the facade's.
 #[cfg(feature = "providers")]

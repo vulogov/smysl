@@ -1245,8 +1245,10 @@ pub fn rule_tq_violations(
     if hypothesis.schema.as_str() != HYPOTHESIS {
         return Vec::new();
     }
+    let _op = crate::perf::span(crate::perf::Stage::LedgerQuote);
     let mut out = Vec::new();
     for q in quotes_of(hypothesis) {
+        crate::perf::done(crate::perf::Stage::LedgerQuote, 1, q.len() as u64);
         let why = match parse_quote(&q) {
             Err(e) => Some(e),
             Ok(p) if !hypothesis.grounds.contains(&p.unit) => {
