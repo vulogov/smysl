@@ -66,7 +66,7 @@ fn the_live_rate_agrees_with_the_bench() {
 
     let mut o = Options::new(Workload::Ledger, Size::M);
     o.repeats = 5;
-    let report = run(&o, clock(), &mut |_, _| {});
+    let report = run(&o, clock(), &mut |_, _| {}).expect("the ledger runs");
     let bench = report.rate("ledger.step").expect("the headline").median;
 
     let diff = live / bench - 1.0;

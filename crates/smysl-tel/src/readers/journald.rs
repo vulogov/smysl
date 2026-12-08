@@ -90,6 +90,10 @@ fn text_of(v: &Json) -> Option<String> {
 
 /// Read `journalctl -o json` output.
 pub fn read(text: &str) -> Result<Vec<Entry>, ReadError> {
+    super::metered(text.len(), Vec::len, || read_unmetered(text))
+}
+
+fn read_unmetered(text: &str) -> Result<Vec<Entry>, ReadError> {
     let mut out = Vec::new();
     for (n, entry) in json::parse_lines(text)?.into_iter().enumerate() {
         let Json::Object(members) = &entry else {

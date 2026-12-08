@@ -81,6 +81,21 @@ impl From<JsonError> for ReadError {
     }
 }
 
+/// One read, metered as `ingest.tel` (RFC SMYSL-11 §3): `units` records produced, from `bytes`
+/// bytes read. Counted at the reader, once; what is later added to a substrate is the same
+/// records and is not counted again.
+pub(crate) fn metered<T, E>(
+    bytes: usize,
+    units: impl FnOnce(&T) -> usize,
+    read: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    use smysl_core::perf::{done, span, Stage};
+    let _op = span(Stage::IngestTel);
+    let out = read()?;
+    done(Stage::IngestTel, units(&out) as u64, bytes as u64);
+    Ok(out)
+}
+
 pub(crate) fn shape(why: impl Into<String>) -> ReadError {
     ReadError::Shape(why.into())
 }

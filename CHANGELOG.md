@@ -34,6 +34,28 @@ sizing residual on German, the Ollama arm's model size; questions still unread, 
 name the store does not write, GE-T7 on a thousand real works, and the ones only people can
 close. None of it moved in 1.21.
 
+### Every stage measured, and `smysl bench`'s workloads (RFC SMYSL-11 PF-P3)
+
+- **Call sites for every stage but `model`.** The telemetry readers (`ingest.tel`),
+  `Library::add` and `append` (`ingest.text`), staging and CSV import (`ingest.doc`), `lib
+  import` (`ingest.lib`), the postings builders (`index`), `exec::run` (`query`), `pack`, each
+  measure's run (`measure`), and `sign_record` and signature checks (`sign`, `verify`) report to a
+  scope's meter. Each counts once, where the work is done.
+- **Seven new workloads**: `tel` on W-T, a telemetry incident around an injected fault (OTLP
+  spans, journald logs, Prometheus scrapes, Kubernetes snapshots); `text` on W-D, generated
+  books in three scripts with Zipf word frequencies, and W-C, a Telegram chat; `doc`; `lib` on
+  W-L, small documents including one another; `query` on W-Q, a hundred queries over a store and
+  a library, with p50, p90 and p99 latency; `measure`, the text measures; and `sign`. Each reports
+  its headline and every stage it did work in, with latency percentiles.
+- The library workloads keep their libraries in a temporary directory the command removes; the
+  bench crate itself still touches no file. W-C's chat reader needs `serde_json`, so it is behind
+  `smysl-bench`'s `chat` feature, which `bench` turns on.
+- `smysl-bench/1` reports a run's set, size and bytes (`set`, `items`, `item`, `bytes`) in place
+  of `claims` and `units`, and per stage `p50_ns`, `p90_ns` and `p99_ns`. `bench::run` returns a
+  `Result`: a library workload with no scratch directory is refused. Neither has been released.
+- `smysl_tel::readers::otlp::Export::records`: how many samples an export holds, without
+  listing them.
+
 ### `smysl bench`: rates per stage on seeded workloads (RFC SMYSL-11 PF-P2)
 
 - **`smysl bench`** times the ledger step, `check` and `pack` on W-S, a seeded store, and

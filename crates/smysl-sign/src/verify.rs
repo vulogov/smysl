@@ -12,7 +12,10 @@ use crate::key::{KeyError, KeyId, KeyResolver, KeyStatus, SigningKey};
 /// Sign a record. An attestation is signed only by a key bound to its agent.
 ///
 /// Deterministic: one key and one record give the same bytes every time (RFC 8032 §5.1.6).
+///
+/// Metered as `sign` (RFC SMYSL-11 §3): one signature made, over the record's bytes.
 pub fn sign_record(key: &SigningKey, record: &Record) -> Result<DetachedSignature, SignError> {
+    let _op = smysl_core::perf::span(smysl_core::perf::Stage::Sign);
     let (target_kind, subject_uid) = match record {
         Record::Attestation(a) => {
             if &a.agent != key.agent() {
@@ -26,6 +29,7 @@ pub fn sign_record(key: &SigningKey, record: &Record) -> Result<DetachedSignatur
         _ => (TargetKind::Record, None),
     };
     let payload = smysl_core::to_cbor(record);
+    smysl_core::perf::done(smysl_core::perf::Stage::Sign, 1, payload.len() as u64);
     let target_hash = smysl_core::hash_bytes(&payload);
     let kid = key.kid();
     let p = protected(&kid, key.agent(), target_kind, &target_hash);
@@ -126,6 +130,9 @@ pub fn verify_record<R: KeyResolver>(
 }
 
 /// [`verify_record`], with the status of the unit the record vouches for.
+///
+/// Metered as `verify` (RFC SMYSL-11 §3): one signature checked, over the record's bytes,
+/// whatever the verdict.
 fn verify_with<R: KeyResolver>(
     sig: &DetachedSignature,
     record: &Record,
@@ -136,7 +143,9 @@ fn verify_with<R: KeyResolver>(
         agent: sig.agent.clone(),
         kid: sig.kid,
     };
+    let _op = smysl_core::perf::span(smysl_core::perf::Stage::Verify);
     let payload = smysl_core::to_cbor(record);
+    smysl_core::perf::done(smysl_core::perf::Stage::Verify, 1, payload.len() as u64);
     if smysl_core::hash_bytes(&payload) != sig.target_hash {
         return invalid();
     }

@@ -3,7 +3,8 @@ name        = "smysl-bench"
 description = "smysl's benchmark workloads and runner (RFC SMYSL-11): seeded stores, the ledger step, rates per stage"
 version.workspace      = true
 edition.workspace      = true
-rust-version.workspace = true
+# 1.86, not the pure tier's 1.85: `doc` stages through `smysl-ingest`, which declares 1.86.
+rust-version           = "1.86"
 license.workspace      = true
 authors.workspace      = true
 repository.workspace   = true
@@ -17,6 +18,9 @@ all-features = true
 # `xtask check-purity`'s pure list.
 [features]
 default = []
+# W-C's chats, as `telegram/1` JSON: the reader brings `serde_json`, which a pure crate's
+# default tree keeps out. The facade's `bench` feature turns it on.
+chat = ["smysl-text/reader-telegram"]
 
 [dependencies]
 smysl-core   = { workspace = true }
@@ -25,4 +29,13 @@ smysl-check  = { workspace = true }
 smysl-pack   = { workspace = true }
 smysl-series = { workspace = true }
 smysl-tel    = { workspace = true }
+# `usfm/1` for W-D's books: the reader needs nothing but std.
+smysl-text   = { workspace = true, features = ["reader-usfm"] }
+smysl-lib    = { workspace = true }
+smysl-query  = { workspace = true }
+smysl-retrieve = { workspace = true }
+smysl-measure = { workspace = true }
+smysl-sign   = { workspace = true }
+# Without `model`: staging and CSV import, never a provider (tokio is on purity's NEVER list).
+smysl-ingest = { workspace = true }
 blake3       = { workspace = true }

@@ -1274,7 +1274,7 @@ keys       --seed-check
 keys       --help
 bench      --config
 bench      --workload
-bench      [possible values: all, ledger, check, pack]
+bench      [possible values: all, ledger, check, pack, tel, text, doc, lib, query, measure, sign]
 bench      --store
 bench      --size
 bench      [possible values: s, m, l]

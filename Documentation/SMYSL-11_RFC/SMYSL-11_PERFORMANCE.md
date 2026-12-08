@@ -4,7 +4,8 @@
 **Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
 the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
 PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
-the scaling tests' timer was fixed (A1-9). Written before the 1.22 release cut, which it
+the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), its digests across platforms
+waiting on CI. Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -108,7 +109,7 @@ document analysis checks at every finding) are reported as their own rate on W-D
 ### 4.1 What runs
 
 ```
-smysl bench [--workload all|tel|text|doc|lib|ledger|check|pack|query|sign] [--size s|m|l]
+smysl bench [--workload all|ledger|check|pack|tel|text|doc|lib|query|measure|sign] [--size s|m|l]
             [--claims N] [--repeats 5] [--out FILE] [--json] [--against BASELINE] [--seed S]
 ```
 
@@ -424,6 +425,73 @@ it never holds two.
   **[−1.70 %, +0.33 %]** (10,000 bootstrap draws of the rounds, seed 20261208). The interval
   holds zero and is narrower than either build's round-to-round spread: an unobserved call
   site's cost is within the noise. One HEAD round read 92.0 ms; it is in the figures.
+
+### A2. PF-P3: every stage reported, and the workloads of §4.2 (2026-12-08)
+
+- **A2-1. Call sites, every stage of §3 but `model`** (PF-P4's). Each counts once, where the work
+  is done, and never inside an inner loop:
+
+  | Stage | Where | Units, bytes |
+  |---|---|---|
+  | `ingest.tel` | each `smysl-tel` reader (`prom`, `otlp` JSON and protobuf, `otlp-traces` both, `k8s/1`, `zabbix/1`, Zabbix history and trends, `journald/1`, CloudEvents), through one wrapper | records produced, bytes read |
+  | `ingest.text` | `Library::add`, `append` and `supersede`, at their common `add_with` | parts added, the input's bytes |
+  | `ingest.doc` | `stage::prepare_under` and `prepare_checked`; `import::from_csv` | units staged; the CSV's bytes |
+  | `ingest.lib` | `smysl-lib` `import`, once its files are decoded | files, their bytes |
+  | `index` | `smysl-retrieve` `MemPostings::index`; `smysl-text`'s table builders (`rebuild`, `rebuild_over`, `on_append`) | tokens indexed, the text's bytes |
+  | `query` | `smysl-query` `exec::run` | one query answered |
+  | `pack` | `smysl-pack` `pack` | one pack built, fitting or not |
+  | `measure` | `smysl-measure` `run_with`, around each measure's own run, after its recipe is stamped and admitted | one measure computed; a declined one is not counted |
+  | `sign`, `verify` | `sign_record`; the private `verify_with` behind `verify_record`, `verify_store` and `verified_attesters` | one signature, the record's bytes |
+
+  Where the text differs from §3: there is no `Session::ingest` (the model path is
+  `Ingestor::ingest`, which stages through `prepare_under`, so it is counted there) and no
+  `EventStore` (it is `Substrate::add_events`). `ingest.tel` is counted at the readers and not
+  again at `Substrate::add` and `add_events`, which take the same records. `Bm25::index_with`
+  is not counted: its tokens are inside the BM25 crate's embedder and could only be counted by
+  tokenising twice. "Also counted" in §3 (tokens read by a measure, mismatches, duplicates
+  refused) is not: a `Meter` hears units and bytes only. Spans nest as §3 says they may: staging,
+  `lib import` and a query's own index each hold a `check` or `index` span inside theirs.
+- **A2-2. The workloads, all generated from the seed in the bench crate** (§4.2, as built):
+  - **W-T:** six services on a fixed call path; spans in OTLP JSON exports of a thousand,
+    journald pages of log lines from templates, Prometheus scrapes once a second (two counters
+    and a gauge), and a `k8s/1` Deployment snapshot of each service; `payment`'s image changes
+    halfway, and its spans, logs and gauge show it. Spans and log lines are 40 % each of the
+    records, samples 16 %, snapshots the rest. A pass reads, records and adds them to an
+    in-memory substrate.
+  - **W-D:** USFM books, a megabyte at most and at least one in each of three scripts (Latin with
+    diacritics, Cyrillic, Greek), words from fixed lists at Zipf frequencies. A text library's
+    search runs over units, which `text add` does not make, so a pass appends a unit a verse, as
+    an extraction would, before completing the index: W-Q's library queries need them.
+  - **W-C:** `telegram/1` exports of at most 10,000 messages, five speakers, replies and links,
+    words from W-D's Latin list. The reader needs `serde_json`, so W-C is behind the bench
+    crate's `chat` feature, which the facade's `bench` turns on (purity's `NOT_IN_THE_CORE`).
+  - **W-L:** W-S's records cut into files of ten claims, as CBOR; each claim's grounds are in
+    earlier files, so the files include one another. All are imported as one batch.
+  - **W-Q:** a hundred queries: over W-S, finds, a filter, walks over grounds and rebuttals, and
+    packs at 500, 2,000 and 8,000 tokens; over W-D, finds of words at three Zipf bands, alone,
+    with a pack, an order or a limit. sq's `measure` stage dispatches through the facade, so the
+    measures are a workload of their own, not queries. A query over a store with no postings
+    builds its index first, and that is in its latency (p90 5 ms at `s`, where a library query
+    is 0.2 ms).
+  - **`doc`, `measure` and `sign`** need no set of their own: `doc` imports a CSV of readings and
+    stages W-S's claims as one batch; `measure` runs T1 to T7 over W-D (T3 needs 50,000
+    characters a text and declines at `s`); `sign` signs every record of W-S with a key from a
+    fixed seed and verifies each.
+- **A2-3. The library workloads need a disk**, which the bench crate may not touch. The CLI
+  makes a directory under the system's temporary one and passes it in (`Options::scratch`), as
+  it passes the clock; `smysl-text` and `smysl-lib` write there, a subdirectory a pass, and the
+  CLI removes it. A library workload without one is refused, not run.
+- **A2-4. The result** gains, per run, the set, its size and unit (`items`, `item`) and its
+  bytes, in place of `claims` and `units`; and, per stage, `p50_ns`, `p90_ns` and `p99_ns`. A
+  workload's headline is what it does a second over the pass; beside it, every stage the pass
+  heard, each over its own busy time. `ledger`, `check` and `pack` keep PF-P2's digests.
+- **A2-5. At `s` on the development machine** all ten workloads take 9.3 s: `tel` 205,000
+  records/s (readers alone 1.0 M/s), `text` 412 parts/s with `index` at 6.9 M tokens/s, `doc`
+  230,000 units/s, `lib` 4,800 files/s, `query` 576/s (p50 164 µs), `measure` five measures a
+  second (T1 to T7 are statistics, not lookups), `sign` and `verify` 32,000 records/s together.
+  Not a baseline (§4.5).
+- **A2-6. PF-P3's exit.** Every stage but `model` is reported: `tests/cmd_bench.rs` runs every
+  workload and requires each. PF-7 for the new workloads waits on `bench-smoke`.
 
 ## 10. R1 (2026-12-07)
 

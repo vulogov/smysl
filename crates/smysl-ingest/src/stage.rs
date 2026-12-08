@@ -193,6 +193,7 @@ pub fn prepare_under(
     attest: &dyn Attesting,
     granularity: Option<smysl_core::GranularityProfile>,
 ) -> Staged {
+    let _op = smysl_core::perf::span(smysl_core::perf::Stage::IngestDoc);
     let mut staged = settle(store, units, relations, labels, schemas, attest);
     // Rule M needs both the batch and the store in view, so the check runs over their
     // union. The staged units are still only the batch's.
@@ -218,6 +219,7 @@ pub fn prepare_under(
     }
     staged.report = check(&merged, opts);
     staged.weakening_said();
+    staged.metered();
     staged
 }
 
@@ -244,6 +246,7 @@ pub fn prepare_checked(
     attest: &dyn Attesting,
     extra: Vec<Record>,
 ) -> Staged {
+    let _op = smysl_core::perf::span(smysl_core::perf::Stage::IngestDoc);
     let mut staged = settle(store, units, relations, labels, schemas, attest);
     staged.extra = extra;
     let opts = CheckOptions::default().with_labels(staged.labels.clone());
@@ -251,7 +254,20 @@ pub fn prepare_checked(
     staged.report = batch.report.clone();
     staged.checked = Some(batch);
     staged.weakening_said();
+    staged.metered();
     staged
+}
+
+impl Staged {
+    /// Staging metered as `ingest.doc` (RFC SMYSL-11 §3): units staged. Its check is inside
+    /// the span and counted as `check`; a model that wrote the batch is not (`model`).
+    fn metered(&self) {
+        smysl_core::perf::done(
+            smysl_core::perf::Stage::IngestDoc,
+            self.units.len() as u64,
+            0,
+        );
+    }
 }
 
 /// Rule M, the edges and labels following it, and the attestations: everything staging does

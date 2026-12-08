@@ -32,6 +32,14 @@ pub const SECRET_FIELDS: &[&str] = &["data", "stringData"];
 
 /// Read every object in `input` that `profile` selects.
 pub fn read(input: &str, profile: &Profile) -> Result<Read, ReadError> {
+    super::metered(
+        input.len(),
+        |r: &Read| r.objects.len(),
+        || read_unmetered(input, profile),
+    )
+}
+
+fn read_unmetered(input: &str, profile: &Profile) -> Result<Read, ReadError> {
     let mut out = Read::default();
     for v in parse_seq(input)? {
         for (obj, deleted) in objects(v)? {

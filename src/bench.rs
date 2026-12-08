@@ -147,6 +147,17 @@ pub(crate) fn cmd_bench(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
         return ExitCode::Usage;
     }
 
+    // The library workloads keep their libraries here, one directory a pass; removed after,
+    // whatever happens. The bench crate reads and writes no file of its own.
+    let scratch = std::env::temp_dir().join(format!("smysl-bench-{}", std::process::id()));
+    struct Remove(std::path::PathBuf);
+    impl Drop for Remove {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _remove = Remove(scratch.clone());
+
     let style = progress_style(global);
     let mut results = Results {
         fingerprint: fingerprint(),
@@ -157,6 +168,7 @@ pub(crate) fn cmd_bench(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
         o.repeats = repeats;
         o.seed = seed;
         o.claims = claims;
+        o.scratch = Some(scratch.clone());
         let mut bar = Bar::new(style, format!("bench {}", w.name()), repeats + 1);
         let report = bench::run(&o, smysl::perf::monotonic(), &mut |pass, _| {
             if pass > 0 {
@@ -165,7 +177,15 @@ pub(crate) fn cmd_bench(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
         });
         bar.advance(1);
         bar.finish(&format!("bench {}: done", w.name()));
-        results.reports.push(report);
+        match report {
+            Ok(r) => results.reports.push(r),
+            Err(e) => {
+                eprintln!("smysl bench: {}: {e}", w.name());
+                return ExitCode::Failure;
+            }
+        }
+        // A pass's libraries are not needed once its workload is done.
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 
     let json = results.to_json();

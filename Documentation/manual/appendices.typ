@@ -1466,14 +1466,14 @@ its leading `#` lines would be lost, so that is refused without `--rewrite`, nam
 
 #section("bench")
 
-*Rates per stage on seeded workloads, for this machine.* Pure · PF-P2.
+*Rates per stage on seeded workloads, for this machine.* Pure · PF-P2, PF-P3.
 
 #dtable(
   (auto, auto, 1fr),
   (
     ([Flag], [Value], [Meaning]),
-    ([`--workload`], [`all|ledger|check|pack`], [What runs, each on W-S, a seeded store; `all` by default.]),
-    ([`--size`], [`s|m|l`], [W-S at 10#super[3], 10#super[4] or 10#super[5] claims; `s` by default.]),
+    ([`--workload`], [`all|ledger|check|pack|tel|text|doc|lib|query|measure|sign`], [What runs; `all` by default. The table below says on what.]),
+    ([`--size`], [`s|m|l`], [How big each workload's data is (below); `s` by default.]),
     ([`--claims`], [`N`], [W-S at `N` claims instead, for a scaling ladder.]),
     ([`--repeats`], [`N`], [Timed passes after the untimed one; 5 by default.]),
     ([`--seed`], [`S`], [The workloads' seed; 11 by default. One seed, one digest.]),
@@ -1481,10 +1481,27 @@ its leading `#` lines would be lost, so that is refused without `--rewrite`, nam
   ),
 )
 
-`ledger` times the ledger step: a hypothesis with two numeric quotes and two grounds is built,
-appended with its `explains` edge, and its quotes verified by rule TQ, reported as ledger steps a
-second with each part's own rate beside it (RFC SMYSL-11 §3). `check` and `pack` time calls over
-the store, as many to a pass as make it 200 ms, and report the time of one. Each rate is the
+#dtable(
+  (auto, auto, 1fr),
+  (
+    ([Workload], [Data (`s` / `m` / `l`)], [What a pass does]),
+    ([`ledger`], [W-S: 10#super[3] / 10#super[4] / 10#super[5] claims], [The ledger step at every claim: a hypothesis built, appended, its quotes verified.]),
+    ([`check`, `pack`], [W-S], [Calls over the store, as many as make 200 ms.]),
+    ([`tel`], [W-T: 10#super[3] / 10#super[5] / 10#super[6] records], [A telemetry incident (spans, logs, metric samples, Kubernetes snapshots around one fault) read, recorded and added to a substrate.]),
+    ([`text`], [W-D: 0.1 / 5 / 50 MB; W-C: 10#super[3] / 10#super[5] / 10#super[6] messages], [A generated book in three scripts and a Telegram chat added to libraries, a unit a verse appended, the index completed.]),
+    ([`doc`], [W-S], [A CSV of readings imported, and W-S's claims staged as one document's batch.]),
+    ([`lib`], [W-L: 10#super[2] / 10#super[3] / 10#super[4] files], [Small CBOR documents whose claims ground on one another, imported as a library.]),
+    ([`query`], [W-Q: 100 queries over W-S and W-D], [Finds, filters, walks and packs at three budgets.]),
+    ([`measure`], [W-D], [The text measures T1 to T7; T3 declines at `s`, whose books are too short.]),
+    ([`sign`], [W-S], [Every record signed and its signature verified.]),
+  ),
+)
+
+`ledger`'s headline is ledger steps a second (RFC SMYSL-11 §3); every other workload's is what it
+does a second over the pass, and beside each headline is every stage the pass did work in, each
+over its own busy time, with its p50, p90 and p99 latency. `check` and `pack` report the time of
+one call. The library workloads keep their libraries in a directory under the system's
+temporary one, removed when the command ends. Each rate is the
 median of the timed passes, with its minimum, maximum and coefficient of variation; one above
 10 % is marked `UNSTABLE`. The table goes to stdout, or the JSON with `--json`, and every result
 carries the workload's BLAKE3 digest and the machine's fingerprint: CPU, cores, memory, OS,

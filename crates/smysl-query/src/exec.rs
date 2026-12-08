@@ -112,7 +112,18 @@ pub struct Run {
 }
 
 /// Run a plan.
+///
+/// Metered as `query` (RFC SMYSL-11 §3): one query answered. An index built to answer it is
+/// counted as `index`, inside this span.
 pub fn run(plan: &Plan, env: &Env<'_>, opts: &PlanOptions) -> Result<Run, Vec<Diagnostic>> {
+    use smysl_core::perf::{done, span, Stage};
+    let _op = span(Stage::Query);
+    let out = run_unmetered(plan, env, opts)?;
+    done(Stage::Query, 1, 0);
+    Ok(out)
+}
+
+fn run_unmetered(plan: &Plan, env: &Env<'_>, opts: &PlanOptions) -> Result<Run, Vec<Diagnostic>> {
     let mut warnings = Vec::new();
     // Counts are per run: an earlier run over the same environment (`--seed-check` runs
     // twice) must not add its units to this one's.

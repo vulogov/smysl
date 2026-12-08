@@ -183,6 +183,14 @@ const SUFFIXES: &[&str] = &[
 /// Read one scrape. `target` is the target's labels (`job`, `instance`, …), which the
 /// exposition does not carry and identity needs.
 pub fn read(input: &str, target: &[(&str, &str)]) -> Result<Scrape, ReadError> {
+    super::metered(
+        input.len(),
+        |s: &Scrape| s.samples.len(),
+        || read_unmetered(input, target),
+    )
+}
+
+fn read_unmetered(input: &str, target: &[(&str, &str)]) -> Result<Scrape, ReadError> {
     let lines: Vec<&str> = input.lines().collect();
     let last = lines.iter().rev().find(|l| !l.trim().is_empty());
     let format = if last.is_some_and(|l| l.trim_end() == "# EOF") {

@@ -63,6 +63,10 @@ pub fn message_of(body: &[u8]) -> Option<String> {
 
 /// Read one event, a batch, or JSON lines.
 pub fn read(text: &str) -> Result<Vec<CloudEvent>, ReadError> {
+    super::metered(text.len(), Vec::len, || read_unmetered(text))
+}
+
+fn read_unmetered(text: &str) -> Result<Vec<CloudEvent>, ReadError> {
     let docs = match json::parse(text) {
         Ok(Json::Array(items)) => items,
         Ok(one) => vec![one],

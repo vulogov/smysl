@@ -2631,9 +2631,16 @@ fn cli() -> Command {
                     Arg::new("workload")
                         .long("workload")
                         .value_name("W")
-                        .value_parser(["all", "ledger", "check", "pack"])
+                        .value_parser([
+                            "all", "ledger", "check", "pack", "tel", "text", "doc", "lib", "query",
+                            "measure", "sign",
+                        ])
                         .default_value("all")
-                        .help("What runs: the ledger step, check or pack, each on W-S, or all"),
+                        .help(
+                            "What runs: the ledger step, check, pack, doc or sign on W-S; tel on \
+                             W-T; text on W-D and W-C; lib on W-L; query on W-Q; measure on W-D; \
+                             or all",
+                        ),
                 )
                 .arg(
                     Arg::new("size")
@@ -2641,7 +2648,11 @@ fn cli() -> Command {
                         .value_name("S")
                         .value_parser(["s", "m", "l"])
                         .default_value("s")
-                        .help("W-S at 10^3, 10^4 or 10^5 claims"),
+                        .help(
+                            "s, m or l: W-S at 10^3, 10^4 or 10^5 claims, W-T at 10^3, 10^5 or \
+                             10^6 records, W-D at 0.1, 5 or 50 MB, W-C at 10^3, 10^5 or 10^6 \
+                             messages, W-L at 10^2, 10^3 or 10^4 files",
+                        ),
                 )
                 .arg(
                     Arg::new("claims")

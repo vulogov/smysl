@@ -296,7 +296,15 @@ pub fn run_with(
                 if let Err(r) = m.admit(&recipe, input) {
                     return refused(recipe, r);
                 }
-                let mut outcome = m.run(&recipe, input);
+                // Metered as `measure` (RFC SMYSL-11 §3): one measure computed, its own run
+                // only, after the recipe is stamped and admitted.
+                let mut outcome = {
+                    use smysl_core::perf::{done, span, Stage};
+                    let _op = span(Stage::Measure);
+                    let outcome = m.run(&recipe, input);
+                    done(Stage::Measure, 1, 0);
+                    outcome
+                };
                 let mut diagnostics = Vec::new();
                 if let Outcome::Value(v) = &mut outcome {
                     if v.ci.iter().any(|(k, ci)| {

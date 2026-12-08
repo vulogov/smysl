@@ -2358,9 +2358,16 @@ dependencies = [
  "smysl-check",
  "smysl-core",
  "smysl-graph",
+ "smysl-ingest",
+ "smysl-lib",
+ "smysl-measure",
  "smysl-pack",
+ "smysl-query",
+ "smysl-retrieve",
  "smysl-series",
+ "smysl-sign",
  "smysl-tel",
+ "smysl-text",
 ]
 
 [[package]]

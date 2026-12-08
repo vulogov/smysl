@@ -56,7 +56,10 @@ fn every_workload_reports_its_stages_and_the_machine() {
         .iter()
         .map(|r| r["workload"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["ledger", "check", "pack"]);
+    assert_eq!(
+        names,
+        ["ledger", "check", "pack", "tel", "text", "doc", "lib", "query", "measure", "sign"]
+    );
     let stages: Vec<&str> = runs[0]["rates"]
         .as_array()
         .unwrap()
@@ -65,10 +68,37 @@ fn every_workload_reports_its_stages_and_the_machine() {
         .collect();
     assert_eq!(
         stages,
-        ["ledger.step", "ledger.claim", "append", "ledger.quote"]
+        ["ledger.step", "append", "ledger.claim", "ledger.quote"]
     );
+    // Every stage of RFC SMYSL-11 §3 but `model` (PF-P4's) is heard by some workload: PF-P3's
+    // exit.
+    let heard: std::collections::BTreeSet<&str> = runs
+        .iter()
+        .flat_map(|r| r["rates"].as_array().unwrap())
+        .map(|x| x["stage"].as_str().unwrap())
+        .collect();
+    for stage in [
+        "ingest.tel",
+        "ingest.text",
+        "ingest.doc",
+        "ingest.lib",
+        "index",
+        "append",
+        "ledger.claim",
+        "ledger.quote",
+        "check",
+        "query",
+        "pack",
+        "measure",
+        "sign",
+        "verify",
+    ] {
+        assert!(heard.contains(stage), "{stage} unheard: {heard:?}");
+    }
     for r in runs {
-        assert_eq!(r["claims"], 100);
+        if r["set"] == "W-S" {
+            assert_eq!(r["items"], 100, "{}", r["workload"]);
+        }
         assert_eq!(r["digest"].as_str().unwrap().len(), 64);
     }
 }
@@ -112,7 +142,7 @@ fn one_seed_one_digest_and_out_writes_the_json() {
 #[test]
 fn nonsense_is_refused_by_name() {
     for (args, says) in [
-        (&["--workload", "tel"][..], "tel"),
+        (&["--workload", "web"][..], "web"),
         (&["--repeats", "0"][..], "--repeats"),
         (&["--claims", "0"][..], "--claims"),
         (&["--size", "xl"][..], "xl"),
