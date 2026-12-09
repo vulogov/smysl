@@ -21,6 +21,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod compare;
 #[cfg(feature = "chat")]
 pub mod wc;
 pub mod wd;
@@ -681,11 +682,17 @@ pub fn run(
         Workload::Measure => {
             let d = wd::generate(opts.size.book_bytes(), opts.seed);
             let corpus = Arc::new(wd::corpus(&d));
+            // T6 over three texts at every size (A4-4).
+            let pairwise = Arc::new(wd::pairwise(&d));
             let computed = Arc::new(AtomicUsize::new(0));
             let passes = timed(&mut |_| {
-                let (corpus, computed) = (Arc::clone(&corpus), Arc::clone(&computed));
+                let (corpus, pairwise, computed) = (
+                    Arc::clone(&corpus),
+                    Arc::clone(&pairwise),
+                    Arc::clone(&computed),
+                );
                 Box::new(move || {
-                    let n = wd::measure(&corpus)
+                    let n = wd::measure(&corpus, &pairwise)
                         .iter()
                         .filter(|r| matches!(r.outcome, smysl_measure::Outcome::Value(_)))
                         .count();
@@ -895,6 +902,21 @@ impl Results {
             o.push_str("\n      ]\n    }");
         }
         o.push_str("\n  ]\n}\n");
+        o
+    }
+
+    /// [`Results::to_json`] with more top-level keys after `runs`, each `(key, JSON value)`:
+    /// `smysl bench --json` adds `against` and `estimate` so.
+    pub fn to_json_with(&self, extra: &[(&str, String)]) -> String {
+        let mut o = self.to_json();
+        if extra.is_empty() {
+            return o;
+        }
+        o.truncate(o.len() - "\n}\n".len());
+        for (k, v) in extra {
+            o.push_str(&format!(",\n  {}: {v}", json_str(k)));
+        }
+        o.push_str("\n}\n");
         o
     }
 

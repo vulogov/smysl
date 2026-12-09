@@ -2634,7 +2634,11 @@ fn cli() -> Command {
                      is above 10 % marked unstable, the workload's digest and this machine's \
                      fingerprint (RFC SMYSL-11 §4). A debug build refuses. Writes no store; \
                      the table goes to stdout, or the JSON (smysl-bench/1) with --json, and --out \
-                     writes the JSON to a file too.",
+                     writes the JSON to a file too. --against compares the run with a baseline \
+                     from this machine and flags what fell (§4.5); a flag is reported, not a \
+                     failure. --estimate answers how much of one core a deployment needs at \
+                     this run's rates (§4.6). With --from, either reads a saved result instead \
+                     of running.",
                 )
                 .arg(
                     Arg::new("workload")
@@ -2691,6 +2695,33 @@ fn cli() -> Command {
                         .long("out")
                         .value_name("FILE")
                         .help("Also write the result to FILE as JSON (smysl-bench/1)"),
+                )
+                .arg(
+                    Arg::new("against")
+                        .long("against")
+                        .value_name("FILE")
+                        .help(
+                            "Compare with a baseline from this machine: flag a stage whose rate \
+                             fell by more than 10 % and three times the larger CV",
+                        ),
+                )
+                .arg(
+                    Arg::new("estimate")
+                        .long("estimate")
+                        .value_name("FILE")
+                        .help(
+                            "How much of one core a deployment needs: FILE gives each stage's \
+                             arrival rate, as N/s, N/min, N/h or N/d",
+                        ),
+                )
+                .arg(
+                    Arg::new("from")
+                        .long("from")
+                        .value_name("FILE")
+                        .help(
+                            "With --against or --estimate: use this saved result instead of \
+                             running the workloads",
+                        ),
                 ),
             "keygen" => sub
                 .after_help(

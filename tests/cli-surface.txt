@@ -1377,8 +1377,11 @@ bench      --seed
 bench      --strict
 bench      --offline
 bench      --out
+bench      --against
 bench      --no-color
+bench      --estimate
 bench      --noprogress
+bench      --from
 bench      --perf
 bench      [possible values: text, json]
 bench      --json

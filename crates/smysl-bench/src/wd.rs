@@ -268,13 +268,43 @@ pub fn corpus(w: &Wd) -> smysl_measure::text::Corpus {
     )
 }
 
-/// The text measures, T1 to T7, over `corpus`: what each gave, by id.
-pub fn measure(corpus: &smysl_measure::text::Corpus) -> Vec<smysl_measure::MeasureResult> {
+/// T6's texts: W-D's first book in each script, three at every size.
+///
+/// T6 is a matrix over pairs of texts (SMYSL-2.6 §3.7), each pair compressed twice with T2's
+/// codec, so over every book it is quadratic in books: at `l`, about 48 books and 1,128 pairs,
+/// an hour a run (RFC SMYSL-11 A4-4). Over three it is three pairs at every size, and grows with
+/// a book's length alone, as the other measures grow with the corpus's.
+pub fn pairwise(w: &Wd) -> smysl_measure::text::Corpus {
+    use smysl_measure::text::{Corpus, Doc};
+    Corpus::from_docs(
+        w.books
+            .iter()
+            .take(SCRIPTS.len())
+            .map(|b| {
+                let verses = b.verses().into_iter().map(|v| v.2.to_string()).collect();
+                Doc::new(format!("wd-{}", b.code.to_lowercase()), verses)
+            })
+            .collect(),
+    )
+}
+
+/// The text measures, T1 to T7: T6 over `pairwise`, the others over `corpus`. What each gave,
+/// in [`MEASURES`]' order.
+pub fn measure(
+    corpus: &smysl_measure::text::Corpus,
+    pairwise: &smysl_measure::text::Corpus,
+) -> Vec<smysl_measure::MeasureResult> {
     use smysl_measure::scope::Resolved;
     let store = smysl_graph::Store::new();
     let scope = Resolved::of_uids("wd", std::collections::BTreeSet::new());
-    let input = smysl_measure::Input::new(&store, &scope).with_text(corpus);
-    smysl_measure::run(&MEASURES, &smysl_measure::Recipe::new("", 0, "wd"), &input)
+    let recipe = smysl_measure::Recipe::new("", 0, "wd");
+    let all = smysl_measure::Input::new(&store, &scope).with_text(corpus);
+    let pairs = smysl_measure::Input::new(&store, &scope).with_text(pairwise);
+    let others: Vec<&str> = MEASURES.iter().copied().filter(|m| *m != "T6").collect();
+    let mut out = smysl_measure::run(&others, &recipe, &all);
+    out.extend(smysl_measure::run(&["T6"], &recipe, &pairs));
+    out.sort_by_key(|r| MEASURES.iter().position(|m| *m == r.recipe.id));
+    out
 }
 
 /// The measures W-D is measured by: the text measures of SMYSL-2.6.
@@ -290,7 +320,10 @@ mod tests {
     fn the_text_measures_run_on_w_d_at_s() {
         let w = generate(100_000, 11);
         let c = corpus(&w);
-        for r in measure(&c) {
+        let results = measure(&c, &pairwise(&w));
+        let ids: Vec<&str> = results.iter().map(|r| r.recipe.id.as_str()).collect();
+        assert_eq!(ids, MEASURES);
+        for r in results {
             match (&r.outcome, r.recipe.id.as_str()) {
                 (smysl_measure::Outcome::Value(_), id) => assert_ne!(id, "T3"),
                 (smysl_measure::Outcome::NotRun { code, .. }, "T3") => {

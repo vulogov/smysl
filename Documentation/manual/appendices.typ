@@ -1467,7 +1467,7 @@ its leading `#` lines would be lost, so that is refused without `--rewrite`, nam
 
 #section("bench")
 
-*Rates per stage on seeded workloads, for this machine.* Pure · PF-P2, PF-P3.
+*Rates per stage on seeded workloads, for this machine.* Pure · PF-P2, PF-P3, PF-P5.
 
 #dtable(
   (auto, auto, 1fr),
@@ -1479,6 +1479,9 @@ its leading `#` lines would be lost, so that is refused without `--rewrite`, nam
     ([`--repeats`], [`N`], [Timed passes after the untimed one; 5 by default.]),
     ([`--seed`], [`S`], [The workloads' seed; 11 by default. One seed, one digest.]),
     ([`--out`], [`FILE`], [Also write the result to `FILE` as JSON, schema `smysl-bench/1`.]),
+    ([`--against`], [`FILE`], [Compare the run with a baseline, a saved result from this machine (below).]),
+    ([`--estimate`], [`FILE`], [How much of one core a deployment needs at the run's rates (below).]),
+    ([`--from`], [`FILE`], [With `--against` or `--estimate`: use this saved result instead of running.]),
   ),
 )
 
@@ -1508,6 +1511,33 @@ median of the timed passes, with its minimum, maximum and coefficient of variati
 carries the workload's BLAKE3 digest and the machine's fingerprint: CPU, cores, memory, OS,
 compiler, commit, features and build profile. Rates from two machines are not comparable. A
 debug build refuses, exit 2; nothing is written but `--out`.
+
+*Against a baseline* (RFC SMYSL-11 §4.5). `--against FILE` matches the run's workloads to the
+baseline's by workload, size and seed and compares each stage's median. A stage is *flagged* when
+its rate fell by more than 10 % and by more than three times the larger CV of the two runs; a
+flag is reported, not a failure, and the exit is 0. A baseline from another machine or build
+profile (OS, architecture, CPU, cores, memory, profile) is refused, exit 1, before anything runs;
+a different version, commit, compiler or feature set is reported, since that is what a release
+changes. A workload whose digest changed is a different workload, named and not compared. The
+result is committed at a release cut as `Documentation/perf/<version>-<fingerprint>.json`.
+
+*Sizing* (§4.6). `--estimate FILE` reads a deployment: an HJSON object from stage to arrival
+rate, `N/s`, `N/min`, `N/h` or `N/d` in the stage's own unit, or a bare number a second.
+
+```hjson
+{
+  ingest.tel: 2000/s
+  ledger.step: 300/h
+  query: 30/min
+}
+```
+
+The answer is the sum, over the stages, of the rate needed over the rate measured, as a share
+of one core, with the stage that dominates named. A stage's rate is taken from the run where it
+is the headline, else the first that measured it. It is first-order and says so: contention and
+caches are ignored, and the deployment's work is taken to look like the workloads'. With
+`--from`, a committed baseline sizes a deployment without running anything; with `--json`,
+`against` and `estimate` are keys beside the result's own.
 
 // ═══════════════════════════════════════════════════════════════════════
 // Appendix B — Full Diagnostic Code Reference

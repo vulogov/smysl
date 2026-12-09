@@ -110,7 +110,83 @@ fn memory() -> String {
     })
 }
 
+/// A file `--against`, `--estimate` or `--from` names, read whole.
+fn read(flag: &str, path: &str) -> Result<String, ExitCode> {
+    std::fs::read_to_string(path).map_err(|e| {
+        eprintln!("smysl bench: --{flag} {path}: {e}");
+        ExitCode::Failure
+    })
+}
+
+/// A saved result, as `--against` and `--from` read one.
+fn saved(flag: &str, path: &str) -> Result<bench::compare::Baseline, ExitCode> {
+    let text = read(flag, path)?;
+    bench::compare::Baseline::read(&text).map_err(|e| {
+        eprintln!("smysl bench: --{flag} {path}: {e}");
+        ExitCode::Failure
+    })
+}
+
+/// Text for stdout, and top-level JSON keys with their values.
+type Added = (String, Vec<(&'static str, String)>);
+
+/// What `--against` and `--estimate` add to a run, or to a saved one: their text, and their
+/// JSON as top-level keys.
+fn after(m: &ArgMatches, run: &bench::compare::Baseline) -> Result<Added, ExitCode> {
+    let (mut text, mut json) = (String::new(), Vec::new());
+    if let Some(path) = m.get_one::<String>("against") {
+        let base = saved("against", path)?;
+        let c = bench::compare::compare(&base, run).map_err(|e| {
+            eprintln!("smysl bench: --against {path}: {e}");
+            ExitCode::Failure
+        })?;
+        text.push_str(&c.to_text());
+        json.push(("against", c.to_json()));
+    }
+    if let Some(path) = m.get_one::<String>("estimate") {
+        let demand = bench::compare::read_deployment(&read("estimate", path)?).map_err(|e| {
+            eprintln!("smysl bench: --estimate {path}: {e}");
+            ExitCode::Failure
+        })?;
+        let e = bench::compare::estimate(&demand, run).map_err(|e| {
+            eprintln!("smysl bench: --estimate {path}: {e}");
+            ExitCode::Failure
+        })?;
+        text.push_str(&e.to_text());
+        json.push(("estimate", e.to_json()));
+    }
+    Ok((text, json))
+}
+
 pub(crate) fn cmd_bench(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
+    // `--from`: a saved result stands in for the run, so two results compare without either
+    // being run again, and a deployment is sized from the baseline that was committed.
+    if let Some(path) = m.get_one::<String>("from") {
+        if m.get_one::<String>("against").is_none() && m.get_one::<String>("estimate").is_none() {
+            eprintln!("smysl bench: --from is for --against or --estimate");
+            return ExitCode::Usage;
+        }
+        let run = match saved("from", path) {
+            Ok(r) => r,
+            Err(code) => return code,
+        };
+        let (text, json) = match after(m, &run) {
+            Ok(v) => v,
+            Err(code) => return code,
+        };
+        if global.get_flag("json") {
+            let body = json
+                .iter()
+                .map(|(k, v)| format!("  \"{k}\": {v}"))
+                .collect::<Vec<_>>()
+                .join(",\n");
+            println!("{{\n{body}\n}}");
+        } else {
+            print!("{text}");
+        }
+        return ExitCode::Success;
+    }
+
     // §4.3: a debug build is a different program for timing purposes, and its numbers are not
     // ones anybody should act on. The test suite's binaries are debug builds; it alone sets
     // `SMYSL_BENCH_ALLOW_DEBUG`, and the fingerprint still says `debug`.
@@ -145,6 +221,34 @@ pub(crate) fn cmd_bench(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
     if claims == Some(0) {
         eprintln!("smysl bench: --claims must be at least 1");
         return ExitCode::Usage;
+    }
+
+    // A baseline from another machine, or a file that does not read, is refused before the
+    // workloads run rather than after: at `--size l` they take a long time.
+    if let Some(path) = m.get_one::<String>("against") {
+        let base = match saved("against", path) {
+            Ok(b) => b,
+            Err(code) => return code,
+        };
+        let here = bench::compare::Baseline {
+            fingerprint: fingerprint(),
+            runs: Vec::new(),
+        };
+        if let Err(e) = bench::compare::compare(&base, &here) {
+            eprintln!("smysl bench: --against {path}: {e}");
+            return ExitCode::Failure;
+        }
+    }
+    if let Some(path) = m.get_one::<String>("estimate") {
+        let checked = read("estimate", path).and_then(|t| {
+            bench::compare::read_deployment(&t).map_err(|e| {
+                eprintln!("smysl bench: --estimate {path}: {e}");
+                ExitCode::Failure
+            })
+        });
+        if let Err(code) = checked {
+            return code;
+        }
     }
 
     // The library workloads keep their libraries here, one directory a pass; removed after,
@@ -189,10 +293,14 @@ pub(crate) fn cmd_bench(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
     }
 
     let json = results.to_json();
+    let (text, extra) = match after(m, &results.baseline()) {
+        Ok(v) => v,
+        Err(code) => return code,
+    };
     if global.get_flag("json") {
-        print!("{json}");
+        print!("{}", results.to_json_with(&extra));
     } else {
-        print!("{}", results.to_text());
+        print!("{}{text}", results.to_text());
     }
     if let Some(path) = m.get_one::<String>("out") {
         if let Err(e) = std::fs::write(path, &json) {

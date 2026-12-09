@@ -34,6 +34,22 @@ sizing residual on German, the Ollama arm's model size; questions still unread, 
 name the store does not write, GE-T7 on a thousand real works, and the ones only people can
 close. None of it moved in 1.21.
 
+### `smysl bench --against` and `--estimate` (RFC SMYSL-11 PF-P5)
+
+- **`--against FILE`** compares the run with a baseline from this machine and flags each stage
+  whose rate fell by more than 10 % and by more than three times the larger CV. A flag is
+  reported, not a failure. A baseline from another machine or build profile is refused before
+  anything runs; a workload whose digest changed is named and not compared.
+- **`--estimate FILE`** sizes a deployment: from each stage's arrival rate (`N/s`, `N/min`, `N/h`
+  or `N/d`), how much of one core it needs at the run's rates, and which stage dominates.
+  First-order, and it says so.
+- **`--from FILE`** uses a saved result for either, without running the workloads. With `--json`,
+  `against` and `estimate` are keys beside the result's own.
+- **`measure` gives T6 three texts**, W-D's first book in each script, at every size. T6
+  compares every pair of texts, so over all of W-D's books at `--size l` (about 48, 1,128 pairs)
+  it took about an hour a run; `measure` at `l` now takes 18.5 minutes over its six passes. The
+  other measures keep the whole corpus. `measure`'s rates are not comparable with earlier ones.
+
 ### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
 
 - **`--perf` on every command.** When the command ends, each stage that did anything is printed

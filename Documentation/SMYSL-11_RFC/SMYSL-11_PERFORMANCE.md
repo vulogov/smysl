@@ -6,7 +6,8 @@ the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 m
 PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
 the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its workloads
 (A2-7, A2-9); PF-2's first run done (A2-8). PF-P4 built (A3): Part B complete, PF-4 met by the
-determinism matrix's meter axis. Written before the 1.22 release cut, which it
+determinism matrix's meter axis. PF-P5 begun (A4): `--against` and `--estimate` built; T6 runs
+over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5). Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -554,6 +555,37 @@ it never holds two.
   same for `check`, `pack`, `salience` and `fmt` directly.
 - **A3-8. PF-P4's exit.** Part B is complete: §5.4's three ways out are built, every stage of §3
   is reported, and PF-4 is met by the matrix.
+
+### A4. PF-P5, begun: `--against`, `--estimate`, and what `l` costs (2026-12-08)
+
+- **A4-1. `--against FILE`** (§4.5). Runs are matched by workload, size and seed, and stages by
+  name; a stage is flagged when its median fell by more than 10 % and by more than three times the
+  larger CV, and the exit is 0 either way. "The same fingerprint" (§4.5) is read as the same
+  machine and profile: OS, architecture, CPU, cores, memory and build profile must agree, or the
+  baseline is refused before any workload runs (G5). Version, commit, compiler and features are
+  reported, not refused, since they are what a release changes. A workload whose digest changed
+  (A2-8's W-Q) is a different workload, named and not compared.
+- **A4-2. `--estimate FILE`** (§4.6). The deployment is an HJSON object from stage to rate,
+  `N/s`, `N/min`, `N/h` or `N/d` in the stage's own unit; §4.6's "books a day" is written in parts,
+  the unit `ingest.text` counts. A stage's rate is the run's where it is the headline, else the
+  first run that measured it; the answer is the sum of shares, as a percentage of one core, with
+  the dominant stage named.
+- **A4-3. `--from FILE`**, not in §4: either flag over a saved result, without running. A release
+  cut compares two results, and a deployment is sized from the committed baseline.
+- **A4-4. `measure` at `l` is T6's matrix.** At `m`, `measure` is 6.5 of the run's 7.2 minutes.
+  Timed alone on W-D (seed 11): T6, NCD over every pair of texts with T2's codec (Brotli, quality
+  11), takes 0.36 s, 3.9 s and 36.4 s at 0.1, 1 and 5 MB (3, 3 and 5 books); T4, 0.72, 6.2 and
+  25.8 s, linear at about 50 µs a word; T2, 0.08, 0.80 and 4.1 s; the others under a second. T6
+  is quadratic in texts by definition (SMYSL-2.6 §3.7), and its codec is part of its identity. At
+  `l`, W-D is about 48 books of up to 1 MiB, 1,128 pairs: about an hour a T6 run, and some seven
+  hours over `measure`'s six passes. §4.5's baseline at `l` is not affordable as W-D stands.
+- **A4-5. Settled (the author's decision): T6 runs over three texts.** `measure` gives T6 W-D's
+  first book in each script, three texts and three pairs at every size (`wd::pairwise`); T1 to
+  T5 and T7 keep the whole corpus. T6's cost then grows with a book's length alone. At `m` a pass
+  takes about 42 s, from 65 s; at `l`, the six passes take 18.5 min (0.038 measures a second, CV
+  0.1 %, 0.9 GB resident), T4 the longest at about 2 min a pass. W-D's digest is unchanged;
+  `measure`'s rates are not comparable with earlier ones. PF-2's runs keep the binary they began
+  with (A2-8), so they compare like with like.
 
 ## 10. R1 (2026-12-07)
 
