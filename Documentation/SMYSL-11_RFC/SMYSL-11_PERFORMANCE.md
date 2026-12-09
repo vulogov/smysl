@@ -9,8 +9,8 @@ the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its wo
 determinism matrix's meter axis. PF-P5 begun (A4): `--against` and `--estimate` built; T6 runs
 over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5); GE-M7's per-call timer built
 (A4-6): (b) adds 7.6 ms an agent step (A4-7), 5.8 ms once a commit's check is kept (A4-9);
-READINESS §6 amended (A4-8). PF-P5 waits on PF-2
-and the baseline at the cut. Written before the 1.22 release cut, which it
+READINESS §6 amended (A4-8); the first baseline committed, `--size l` at `6492b99` (A4-10).
+PF-P5 waits on PF-2's third run. Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -658,6 +658,42 @@ it never holds two.
     3.5 ms, not beside it; the text above, READINESS §6 and the changelog say so now.
 - **A4-8. READINESS §6 amended**: the release cut runs `smysl bench --size l` against the
   previous baseline (§4.5); the scaling tests stay as the instrument for a curve's shape.
+- **A4-10. The first baseline** (2026-12-09): `Documentation/perf/1.22.0-macos-aarch64-apple-m5-pro-18c-24gib.json`,
+  `--size l --workload all` at `6492b99`, a release build on the author's machine (Apple M5 Pro,
+  18 cores, 24 GiB, macOS). It took 35 minutes and 4.1 GB resident. Every stage's CV is under
+  10 %, the largest `lib`'s `append` at 5.9 %. §4.5 leaves `<fingerprint>` in the name open; it is
+  the fields `--against` requires to agree (A4-1), and `Documentation/perf/README.md` says so.
+  There is no 1.21 baseline, so nothing is compared; 1.23's cut compares against this one. It
+  was taken before the tag: a change that could move a rate, landing before the tag, means
+  taking it again.
+
+  The run committed is the second of two. The first, an hour earlier, began on a quiet machine
+  and ended with the 1-minute load near 11 from other work on the machine. Read with
+  `--from` the second `--against` the first, it flagged nothing, yet the first was slower by 20 %
+  on `lib`, 17 % on `measure` and 7 % on `sign` and `query`, while `ledger`, `check` and `doc`
+  agreed within 2 %. Neither run's CV called it unstable. So a cut's run waits for a quiet
+  machine and records the load while it runs (the second sampled it every 30 s: median 2.5, one
+  four-minute spike to 12.6 during `measure`, whose rate, 0.038 a second, matches A4-5's). A
+  cut whose run is flagged against its baseline is run again before the flag is believed.
+
+  The headline rates, a second on one core:
+
+  | Workload | Headline | Rate | CV |
+  |---|---|---|---|
+  | ledger (100,000 claims) | `ledger.step` | 101,157 steps | 1.1 % |
+  | ledger | `ledger.commit` | 24,231 commits (0.041 ms) | 0.9 % |
+  | check (100,000 claims) | `check` | 942,818 units (107 ms a check) | 1.0 % |
+  | pack | `pack` | 6.59 packs (152 ms) | 1.0 % |
+  | tel (1,000,001 records) | `tel` | 84,931 records | 0.4 % |
+  | text (308 MB) | `text` | 678 parts | 0.8 % |
+  | doc | `doc` | 14,705 units | 0.5 % |
+  | lib (10,000 files) | `lib` | 128 files | 2.1 % |
+  | query (100 queries) | `query` | 3.97 queries (p50 117 ms) | 1.3 % |
+  | measure (50 MB) | `measure` | 0.038 measures | 2.0 % |
+  | sign | `sign+verify` | 32,547 records | 0.1 % |
+
+  `query`'s `pack`, the stage PF-2 watches, was the one rate slower in the quiet run (2,771
+  against 3,111 a second, −10.9 %, within its flag at −16 %).
 
 ## 10. R1 (2026-12-07)
 

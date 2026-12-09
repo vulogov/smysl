@@ -848,7 +848,9 @@ assertions on shared runners cry wolf. They say how a cost *grows*; they do not 
   checked in full had grown with the ledger; it is checked against the kept report now (AC-8),
   and `smysl bench` times that commit (`ledger.commit`), so a cut sees it.
 
-**Next action:** the first baseline, at the 1.22 cut. Then each cut runs the two steps above. The
+**Next action:** none until 1.23's cut. The first baseline is committed,
+`Documentation/perf/1.22.0-macos-aarch64-apple-m5-pro-18c-24gib.json` (RFC SMYSL-11 A4-10); each
+cut runs the two steps above against it, on a quiet machine. The
 scaling tests stay the instrument for a curve's shape, run when a change could bend one.
 
 ## 7. Documentation that matches the binary — *partial, and the cheap half now gated*

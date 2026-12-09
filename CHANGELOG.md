@@ -69,6 +69,13 @@ close. None of it moved in 1.21.
   agent step falls from 7.6 to 5.8 ms.
 - **READINESS §6 amended.** Each release cut runs `smysl bench --size l` against the previous
   baseline and commits the new one; the scaling tests stay for a curve's shape.
+- **The first baseline**, `Documentation/perf/1.22.0-macos-aarch64-apple-m5-pro-18c-24gib.json`
+  (`--size l`, Apple M5 Pro, one core). Headline rates a second: `ledger.step` 101,157;
+  `ledger.commit` 24,231 (0.041 ms); `check` 942,818 units (107 ms over 100,000 claims); `pack`
+  6.59; `tel` 84,931 records; `text` 678 parts; `doc` 14,705 units; `lib` 128 files; `query` 3.97
+  (p50 117 ms); `measure` 0.038; `sign+verify` 32,547 records. Every CV is under 6 %. There is no
+  earlier baseline to compare with; 1.23's cut compares against this one. A first run on a busy
+  machine was up to 20 % slower and nothing flagged it, so a cut's run waits for a quiet machine.
 
 ### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
 
