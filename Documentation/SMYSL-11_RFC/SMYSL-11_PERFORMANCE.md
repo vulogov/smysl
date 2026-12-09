@@ -7,7 +7,8 @@ PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, P
 the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its workloads
 (A2-7, A2-9); PF-2's first run done (A2-8). PF-P4 built (A3): Part B complete, PF-4 met by the
 determinism matrix's meter axis. PF-P5 begun (A4): `--against` and `--estimate` built; T6 runs
-over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5). Written before the 1.22 release cut, which it
+over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5); GE-M7's per-call timer built
+(A4-6), its run not yet made. Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -586,6 +587,16 @@ it never holds two.
   0.1 %, 0.9 GB resident), T4 the longest at about 2 min a pass. W-D's digest is unchanged;
   `measure`'s rates are not comparable with earlier ones. PF-2's runs keep the binary they began
   with (A2-8), so they compare like with like.
+- **A4-6. GE-M7's per-call timer** (§4.7), after M7-P5c (RFC SMYSL-10 A21). The harness times
+  each tool call it executes, `dispatch` alone: the model's request, a repeated call refused
+  unrun, and `answer` are outside it. The model's time is summed apart (`model_ns`, retries in
+  it), and so is arm (b)'s and (d)'s setup before the first step, opening the ledger and, in
+  (d), committing BARO's ranking (`setup_ns`). Each call runs under a `Recorder` of the run's
+  own, so arm (b)'s record also says which smysl stages the time went to (`stages`, PF-P4).
+  The fields are added to `runs.jsonl`; nothing scored reads them. `ge_m7 steps --runs FILE`
+  reports per arm and tool, and (b) − (a) in tool time a step, paired by case, the mean of each
+  run's calls. The measuring run, 10 of M7-P5c's cases in arms (a) and (b), is next; it spends
+  on the Claude API and waits for the author's word.
 
 ## 10. R1 (2026-12-07)
 

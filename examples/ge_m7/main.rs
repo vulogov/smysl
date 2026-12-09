@@ -31,6 +31,10 @@
 //!   the root cause's service by any spelling. For an M7-P5 system (`TT-M7`, RFC SMYSL-10 A10),
 //!   also the `changes` tool's results, and A10-4: no result names a fault type, the injection
 //!   tool or its namespace, and no snapshot holds a Chaos Mesh object.
+//! - `steps --runs FILE`: what the per-call timer recorded (RFC SMYSL-11 §4.7): per arm, each
+//!   tool call's time with the model's request excluded, the model's and the ledger's setup;
+//!   smysl's stages; and each arm's tool time a step against (a)'s, paired by case. Runs before
+//!   the timer (M7-P5c's) carry none and are skipped.
 //! - `sample --data DIR [--rep N]`: the scored sample and the pilot's six, as `fixtures/ge_m7/`
 //!   lists them; with `--rep 3`, the held-out cases of A4-1 (`held-out.txt`).
 //!
@@ -103,11 +107,18 @@ struct Score {
     grounds_causal: bool,
     /// Every quote the oracle calls fabricated, or not TQ's spelling: where, the quote, why.
     verdicts: Vec<serde_json::Value>,
+    /// RFC SMYSL-11 §4.7, after M7-P5c: each executed tool call's time, the model's request
+    /// excluded; the model's time; opening the ledger and committing BARO's ranking, (b) and (d)
+    /// only; and smysl's stages during the tool calls.
+    tools: Vec<agent::Timed>,
+    model_ns: u64,
+    setup_ns: u64,
+    stages: Vec<agent::StageTime>,
 }
 
 impl Score {
     fn json(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut v = serde_json::json!({
             "case": self.case, "arm": self.arm, "model": self.model, "root": self.root, "fault": self.fault,
             "ranking": self.ranking, "baro": self.baro, "forced": self.forced, "rank": self.rank, "claims": self.claims, "misfiled": self.misfiled,
             "fabricated": self.fabricated, "fabricated_strict": self.fabricated_strict,
@@ -120,7 +131,26 @@ impl Score {
             "kind": self.kind, "change": self.change, "change_causal": self.change_causal,
             "change_named": self.change_named, "change_unknown": self.change_unknown,
             "grounds_causal": self.grounds_causal,
-        })
+        });
+        let tools: Vec<serde_json::Value> = self
+            .tools
+            .iter()
+            .map(|t| serde_json::json!({"tool": t.tool, "ns": t.ns}))
+            .collect();
+        let stages: Vec<serde_json::Value> = self
+            .stages
+            .iter()
+            .map(|t| {
+                serde_json::json!({"stage": t.stage, "ops": t.ops, "units": t.units, "busy_ns": t.busy_ns})
+            })
+            .collect();
+        if let Some(o) = v.as_object_mut() {
+            o.insert("tools".into(), tools.into());
+            o.insert("model_ns".into(), self.model_ns.into());
+            o.insert("setup_ns".into(), self.setup_ns.into());
+            o.insert("stages".into(), stages.into());
+        }
+        v
     }
 }
 
@@ -243,6 +273,9 @@ fn score(world: &World, arm: &str, model: &str, run: Option<&Run>, ranking: Vec<
     s.secs = r.secs;
     s.calls = r.calls.clone();
     s.forced = r.forced;
+    s.tools = r.tools.clone();
+    s.model_ns = r.model_ns;
+    s.stages = r.stages.clone();
     s
 }
 
@@ -280,6 +313,7 @@ fn run_arm(
     if arm == "f" {
         w.changes_tool = false;
     }
+    let setup = std::time::Instant::now();
     if arm == "b" || arm == "d" {
         w.open_ledger(
             &set.out.join("stores").join(format!("{tag}__{arm}")),
@@ -295,6 +329,11 @@ fn run_arm(
         first.push_str(&oracle::ranking_text(&w, &units, &ranking));
         baro = ranking;
     }
+    let setup_ns = if arm == "b" || arm == "d" {
+        u64::try_from(setup.elapsed().as_nanos()).unwrap_or(u64::MAX)
+    } else {
+        0
+    };
     let r = agent::run(&mut w, agent, &set.loop_, first);
     let ranking = r
         .answer
@@ -303,6 +342,7 @@ fn run_arm(
         .unwrap_or_default();
     let mut s = score(&w, arm, &set.loop_.model, Some(&r), ranking);
     s.baro = baro;
+    s.setup_ns = setup_ns;
     (s, w, Some(r))
 }
 
@@ -528,7 +568,7 @@ fn cmd_run(args: &[String]) {
                 &set,
             );
             eprintln!(
-                "{case} ({arm}): rank {} of {:?}, {} claims, {} fabricated, {} steps{}{}, {:.0} s",
+                "{case} ({arm}): rank {} of {:?}, {} claims, {} fabricated, {} steps{}{}, {:.0} s, tools {:.1} ms",
                 s.rank,
                 s.ranking,
                 s.claims,
@@ -539,7 +579,8 @@ fn cmd_run(args: &[String]) {
                     .as_deref()
                     .map(|p| format!(", protocol failure: {p}"))
                     .unwrap_or_default(),
-                s.secs
+                s.secs,
+                s.tools.iter().map(|t| t.ns).sum::<u64>() as f64 / 1e6
             );
             if !s.kind.is_empty() && arm != "c" {
                 eprintln!(
@@ -808,14 +849,184 @@ fn cmd_sample(args: &[String]) {
     }
 }
 
+/// One run's times, as `runs.jsonl` holds them.
+#[derive(Debug, Default, Clone)]
+struct Steps {
+    case: String,
+    arm: String,
+    tools: Vec<(String, u64)>,
+    model_ns: u64,
+    setup_ns: u64,
+    stages: BTreeMap<String, (u64, u64)>,
+}
+
+impl Steps {
+    /// `None` for a run without a per-call timer (M7-P5c's, and every run before it).
+    fn of(v: &serde_json::Value) -> Option<Steps> {
+        let n = |x: &serde_json::Value, k: &str| x.get(k).and_then(serde_json::Value::as_u64);
+        Some(Steps {
+            case: v.get("case")?.as_str()?.to_string(),
+            arm: v.get("arm")?.as_str()?.to_string(),
+            tools: v
+                .get("tools")?
+                .as_array()?
+                .iter()
+                .filter_map(|t| Some((t.get("tool")?.as_str()?.to_string(), n(t, "ns")?)))
+                .collect(),
+            model_ns: n(v, "model_ns")?,
+            setup_ns: n(v, "setup_ns").unwrap_or(0),
+            stages: v
+                .get("stages")
+                .and_then(|s| s.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|t| {
+                            Some((
+                                t.get("stage")?.as_str()?.to_string(),
+                                (n(t, "ops")?, n(t, "busy_ns")?),
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        })
+    }
+
+    fn tool_ns(&self) -> u64 {
+        self.tools.iter().map(|t| t.1).sum()
+    }
+
+    /// Tool time a step: the mean over the run's executed calls.
+    fn per_step(&self) -> Option<f64> {
+        (!self.tools.is_empty()).then(|| self.tool_ns() as f64 / self.tools.len() as f64)
+    }
+}
+
+fn ms(ns: f64) -> String {
+    format!("{:.3} ms", ns / 1e6)
+}
+
+fn quantile(sorted: &[u64], q: f64) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let i = ((sorted.len() - 1) as f64 * q).round() as usize;
+    sorted[i.min(sorted.len() - 1)]
+}
+
+/// The report of `steps`: per arm, the tool calls' times, model and setup; per tool; smysl's
+/// stages; and, paired by case, each arm's tool time a step against arm (a)'s (RFC SMYSL-11
+/// §4.7).
+fn steps_report(runs: &[Steps]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let mut arms: Vec<&str> = runs.iter().map(|r| r.arm.as_str()).collect();
+    arms.sort_unstable();
+    arms.dedup();
+    for arm in &arms {
+        let of: Vec<&Steps> = runs.iter().filter(|r| r.arm == *arm).collect();
+        let mut calls: Vec<u64> = of
+            .iter()
+            .flat_map(|r| r.tools.iter().map(|t| t.1))
+            .collect();
+        calls.sort_unstable();
+        let total: u64 = calls.iter().sum();
+        let n = of.len() as f64;
+        let _ = writeln!(
+            out,
+            "({arm}) {} runs, {} tool calls: {} a call (p50 {}, p90 {}, max {}); a run: tools {}, model {:.1} s, setup {}",
+            of.len(),
+            calls.len(),
+            ms(total as f64 / calls.len().max(1) as f64),
+            ms(quantile(&calls, 0.5) as f64),
+            ms(quantile(&calls, 0.9) as f64),
+            ms(calls.last().copied().unwrap_or(0) as f64),
+            ms(total as f64 / n),
+            of.iter().map(|r| r.model_ns).sum::<u64>() as f64 / n / 1e9,
+            ms(of.iter().map(|r| r.setup_ns).sum::<u64>() as f64 / n),
+        );
+        let mut per: BTreeMap<&str, (usize, u64)> = BTreeMap::new();
+        for (t, ns) in of.iter().flat_map(|r| r.tools.iter()) {
+            let e = per.entry(t.as_str()).or_default();
+            e.0 += 1;
+            e.1 += ns;
+        }
+        for (t, (c, ns)) in &per {
+            let _ = writeln!(
+                out,
+                "    {t:<12} {c:>5} calls  {} a call",
+                ms(*ns as f64 / *c as f64)
+            );
+        }
+        let mut stages: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
+        for (st, (ops, busy)) in of.iter().flat_map(|r| r.stages.iter()) {
+            let e = stages.entry(st.as_str()).or_default();
+            e.0 += ops;
+            e.1 += busy;
+        }
+        for (st, (ops, busy)) in &stages {
+            let _ = writeln!(
+                out,
+                "    smysl {st:<10} {ops:>6} ops   {} a tool call",
+                ms(*busy as f64 / calls.len().max(1) as f64)
+            );
+        }
+    }
+    let base: BTreeMap<&str, f64> = runs
+        .iter()
+        .filter(|r| r.arm == "a")
+        .filter_map(|r| Some((r.case.as_str(), r.per_step()?)))
+        .collect();
+    for arm in arms.iter().filter(|a| **a != "a") {
+        let mut d: Vec<f64> = runs
+            .iter()
+            .filter(|r| r.arm == *arm)
+            .filter_map(|r| Some(r.per_step()? - base.get(r.case.as_str())?))
+            .collect();
+        if d.is_empty() {
+            continue;
+        }
+        d.sort_by(f64::total_cmp);
+        let _ = writeln!(
+            out,
+            "({arm}) − (a), a step, paired over {} cases: mean {}, median {}, from {} to {}",
+            d.len(),
+            ms(d.iter().sum::<f64>() / d.len() as f64),
+            ms(d[d.len() / 2]),
+            ms(d[0]),
+            ms(d[d.len() - 1]),
+        );
+    }
+    out
+}
+
+/// `steps --runs FILE`: what the per-call timer recorded, read (RFC SMYSL-11 §4.7).
+fn cmd_steps(args: &[String]) {
+    let file = arg(args, "--runs").expect("--runs FILE (a runs.jsonl)");
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let runs: Vec<Steps> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| Steps::of(&v))
+        .collect();
+    if runs.is_empty() {
+        eprintln!("{file}: no run carries the per-call timer");
+        std::process::exit(1);
+    }
+    print!("{}", steps_report(&runs));
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("run") => cmd_run(&args[1..]),
         Some("check-data") => cmd_check_data(&args[1..]),
         Some("sample") => cmd_sample(&args[1..]),
+        Some("steps") => cmd_steps(&args[1..]),
         _ => {
-            eprintln!("usage: ge_m7 run|check-data|sample --data DIR …   (see the module docs)");
+            eprintln!(
+                "usage: ge_m7 run|check-data|sample --data DIR …, or steps --runs FILE   (see the module docs)"
+            );
             std::process::exit(2);
         }
     }
@@ -1088,6 +1299,49 @@ mod tests {
             "{s:?}"
         );
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// RFC SMYSL-11 §4.7: a time for each tool call the harness ran, and none for `answer`;
+    /// (b) opens a ledger and its stages are heard, (a) appends nothing; the record carries
+    /// them, `steps` reads them back and pairs (b) with (a), and skips a run without them.
+    #[test]
+    fn each_tool_call_is_timed_apart_from_the_model() {
+        let out = std::env::temp_dir().join(format!("ge-m7-steps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&out);
+        let set = settings(&out);
+        let case = "RE2-FX/cartservice_cpu/1";
+        let (dir, rel) = system_dir(&fixtures(), case);
+        let root = {
+            let w = World::new(Raw::load(&dir, &rel).unwrap());
+            w.anon.to[&w.raw.root].clone()
+        };
+        let mut lines = Vec::new();
+        for arm in ["a", "b"] {
+            let mut sc = script(root.clone());
+            let (s, _, _) = run_arm(Raw::load(&dir, &rel).unwrap(), arm, Some(&mut sc), &set);
+            let names: Vec<&str> = s.tools.iter().map(|t| t.tool.as_str()).collect();
+            assert_eq!(names, ["services", "compare", "hypothesise"], "({arm})");
+            assert!(s.tools.iter().all(|t| t.ns > 0), "({arm}) {:?}", s.tools);
+            let appended = s.stages.iter().any(|t| t.stage == "append" && t.units > 0);
+            assert_eq!(appended, arm == "b", "({arm}) {:?}", s.stages);
+            assert_eq!(s.setup_ns > 0, arm == "b");
+            lines.push(s.json().to_string());
+        }
+        lines.push(r#"{"case":"x","arm":"a","secs":1.0}"#.into());
+        let runs: Vec<Steps> = lines
+            .iter()
+            .filter_map(|l| Steps::of(&serde_json::from_str(l).unwrap()))
+            .collect();
+        assert_eq!(runs.len(), 2, "the run without a timer is skipped");
+        assert_eq!(runs[1].tools.len(), 3);
+        let text = steps_report(&runs);
+        assert!(text.contains("(a) 1 runs, 3 tool calls"), "{text}");
+        assert!(
+            text.contains("(b) − (a), a step, paired over 1 cases"),
+            "{text}"
+        );
+        assert!(text.contains("smysl append"), "{text}");
+        let _ = std::fs::remove_dir_all(&out);
     }
 
     #[test]

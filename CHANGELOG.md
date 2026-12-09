@@ -49,6 +49,12 @@ close. None of it moved in 1.21.
   compares every pair of texts, so over all of W-D's books at `--size l` (about 48, 1,128 pairs)
   it took about an hour a run; `measure` at `l` now takes 18.5 minutes over its six passes. The
   other measures keep the whole corpus. `measure`'s rates are not comparable with earlier ones.
+- **GE-M7's harness times each tool call** (§4.7), the model's request apart. Each run in
+  `runs.jsonl` now carries `tools` (each executed call and its nanoseconds), `model_ns`,
+  `setup_ns` (opening the ledger, (b) and (d) only) and `stages`, what smysl's meter heard during
+  the calls. `ge_m7 steps --runs FILE` reads them: per arm and per tool, and each arm's tool time
+  a step against (a)'s, paired by case. M7-P5c's runs carry none and are skipped; nothing scored
+  changes.
 
 ### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
 

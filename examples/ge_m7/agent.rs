@@ -12,6 +12,7 @@
 //! and schema M7-P1 to M7-P4 ran.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 use smysl::{Message, Provider, Request, StructuredMode};
@@ -262,6 +263,33 @@ pub struct Run {
     pub capped: usize,
     /// The answer came from the forced step after the budget (A4-3).
     pub forced: bool,
+    /// Each tool call the harness executed, in order, with its time: the model's request is not
+    /// in it (RFC SMYSL-11 §4.7). A repeated call, refused unrun, and `answer` are not here.
+    pub tools: Vec<Timed>,
+    /// Nanoseconds waiting on the model, every step's request summed, retries included.
+    pub model_ns: u64,
+    /// What smysl's meter heard during the tool calls, per stage that ran (RFC SMYSL-11 PF-P4).
+    pub stages: Vec<StageTime>,
+}
+
+/// One executed tool call and its wall time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Timed {
+    pub tool: String,
+    pub ns: u64,
+}
+
+/// One smysl stage over a run's tool calls: operations, units, and the time inside them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageTime {
+    pub stage: &'static str,
+    pub ops: u64,
+    pub units: u64,
+    pub busy_ns: u64,
+}
+
+fn nanos(t: Instant) -> u64 {
+    u64::try_from(t.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 /// The message closing a spent budget, before the forced step.
@@ -345,6 +373,7 @@ pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) 
     let system = system_prompt(cfg.steps, world.raw.len_s, changes);
     let mut messages = vec![Message::user(first)];
     let mut seen = std::collections::BTreeSet::new();
+    let meter = Arc::new(smysl::perf::Recorder::new(smysl::perf::monotonic()));
     while r.steps < cfg.steps {
         let v = match call(agent, cfg, &system, &mut messages, schema(changes), &mut r) {
             Ok(v) => v,
@@ -376,7 +405,15 @@ pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) 
                     .to_string(),
             )
         } else {
-            dispatch(world, &v)
+            let t = Instant::now();
+            let out = smysl::perf::observe(meter.clone(), || dispatch(world, &v));
+            if !matches!(out, Ok(None)) {
+                r.tools.push(Timed {
+                    tool: tool.clone(),
+                    ns: nanos(t),
+                });
+            }
+            out
         } {
             Ok(None) => {
                 r.answer = Some(Answer::of(&v));
@@ -429,6 +466,18 @@ pub fn run(world: &mut World, agent: &mut dyn Agent, cfg: &Loop, first: String) 
         }
     }
     r.transcript = messages;
+    r.stages = meter
+        .snapshot()
+        .stages
+        .iter()
+        .filter(|s| s.ops > 0 || s.units > 0)
+        .map(|s| StageTime {
+            stage: s.stage.name(),
+            ops: s.ops,
+            units: s.units,
+            busy_ns: s.busy_ns,
+        })
+        .collect();
     r.secs = start.elapsed().as_secs_f64();
     r
 }
@@ -471,7 +520,10 @@ fn call(
         });
         std::fs::write(format!("{d}/step{}.json", r.steps), body.to_string()).ok();
     }
-    let reply = agent.reply(&req).map_err(|e| format!("provider: {e}"))?;
+    let t = Instant::now();
+    let reply = agent.reply(&req);
+    r.model_ns += nanos(t);
+    let reply = reply.map_err(|e| format!("provider: {e}"))?;
     r.input_tokens += reply.input_tokens;
     r.output_tokens += reply.output_tokens;
     messages.push(Message::assistant(reply.text.clone()));
