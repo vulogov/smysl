@@ -8,7 +8,8 @@ the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its wo
 (A2-7, A2-9); PF-2's first run done (A2-8). PF-P4 built (A3): Part B complete, PF-4 met by the
 determinism matrix's meter axis. PF-P5 begun (A4): `--against` and `--estimate` built; T6 runs
 over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5); GE-M7's per-call timer built
-(A4-6): (b) adds 7.6 ms an agent step (A4-7); READINESS §6 amended (A4-8). PF-P5 waits on PF-2
+(A4-6): (b) adds 7.6 ms an agent step (A4-7), 5.8 ms once a commit's check is kept (A4-9);
+READINESS §6 amended (A4-8). PF-P5 waits on PF-2
 and the baseline at the cut. Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
@@ -612,12 +613,49 @@ it never holds two.
 
   Paired by case, (b) − (a) in tool time a step: mean 7.6 ms, median 7.3 ms, from 5.4 to
   11.3 ms. A step's model request takes seconds, so smysl's ledger is about a thousandth of an
-  investigation's wall time. Where (b)'s time goes, per tool call: `ingest.doc` 3.5 ms (the
-  tool's text made into units), `check` 3.2 ms (the ledger checked after each commit), `append`
-  0.08 ms; `ledger.claim` and `ledger.quote` about 2 µs. `logs` is the dearest tool in both arms
+  investigation's wall time. Where (b)'s time goes, per tool call: staging the tool's units
+  (`ingest.doc`) 3.5 ms, of which 3.2 ms is the check it runs (`check`; stages nest, §3, so the
+  two overlap); `append` 0.08 ms; `ledger.claim` and `ledger.quote` about 2 µs. `logs` is the dearest tool in both arms
   (30 and 51 ms a call, 225 ms at most). The arms made different calls, so a tool's means compare
   different mixes; the paired step is the reading. Not shown at 25 steps: whether `check` after
   each commit grows with the ledger. Nothing scored was read or changed.
+- **A4-9. A commit's check grew with the store; it is kept now** (2026-12-09). A4-7 left open
+  whether the check after each commit grows. It did: GE-M7's harness staged each commit with
+  `prepare_attested`, which checks the whole store with the batch, so a commit cost about 1 µs
+  a unit already in the ledger, and a session's total grew with the square of its length. The
+  library has had the flat path since AC-8 (RFC SMYSL-3 §17.1), `prepare_checked` against a kept
+  `Checked`, which OKO's ledger example uses; the harness did not. Timed on W-S, 25 commits of
+  one hypothesis and its `explains` at each size, both paths giving the same diagnostics:
+
+  | Units | Full check a commit | Kept check a commit |
+  |---|---|---|
+  | 1,210 | 1.3 ms | 0.046 ms |
+  | 4,810 | 5.0 ms | 0.047 ms |
+  | 18,570 | 24.5 ms | 0.075 ms |
+  | 36,170 | 56.8 ms | 0.091 ms |
+
+  In GE-M7 itself the growth was small: a ledger opens at about 630 units (1,620 records), the
+  case's series and log templates, and an agent adds tens, so A4-7's 3.2 ms was that opening
+  size. Three changes:
+  - **`smysl bench`'s `ledger` workload reports `ledger.commit`**: the same steps staged against
+    the store's kept check, appended, the check advanced, in passes of their own, so
+    `ledger.step` and the digest are unchanged. `ledger.step` builds, appends and verifies but
+    never stages, so it was not what an agent's commit costs, and nothing at a cut would have
+    flagged a regression in AC-8's path. On the author's machine: 0.037, 0.040 and 0.045 ms a
+    commit at `s`, `m` and `l`, flat while the store grows a hundredfold; the workload at `l`
+    takes 35 s.
+  - **GE-M7's harness commits through `prepare_checked`**, the investigation's view staged with
+    its batch rather than appended apart. Its test asserts the kept check equals a full check of
+    the ledger after an arm (b) run. Nothing scored changes: both paths report the same.
+  - **A4-7's run again**, the same 20 runs at the change: staging a tool's units (`ingest.doc`)
+    fell from 3.5 to 0.75 ms a call, and `check` no longer appears. Paired by case, (b) − (a) is
+    **5.8 ms a step** (median 4.9, from 3.2 to 12.2), from 7.6. The machine timed slower that hour:
+    arm (a), which writes nothing, took 5.1 ms a call against A4-7's 3.7, so the paired figure
+    understates the gain the meter shows. What (b) still pays, about 5 ms a call, is outside
+    every stage: building the tool's units and the library's write to disk, which `append` (0.14
+    ms) does not cover.
+  - **A correction to A4-7**: stages nest (§3), so its `check` 3.2 ms was inside `ingest.doc`'s
+    3.5 ms, not beside it; the text above, READINESS §6 and the changelog say so now.
 - **A4-8. READINESS §6 amended**: the release cut runs `smysl bench --size l` against the
   previous baseline (§4.5); the scaling tests stay as the instrument for a curve's shape.
 

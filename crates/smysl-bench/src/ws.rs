@@ -221,6 +221,60 @@ pub fn ledger_step(store: &mut Store, step: &Step) -> usize {
     .len()
 }
 
+/// The agent a committed step is attested to.
+pub const AGENT: &str = "model:bench/ws";
+
+/// One ledger step as an agent commits it (RFC SMYSL-11 A4-9): the step's hypothesis and its
+/// `explains` edge staged against the store's kept check (`prepare_checked`, AC-8), appended, and
+/// the kept check advanced. `at` is the attestation's clock, supplied (A2). Returns how many of
+/// the hypothesis's quotes rule TQ failed (`SMY-W606`), plus one if the batch did not check
+/// clean, which for a step from [`Ws::steps`] is none.
+pub fn ledger_commit(
+    store: &mut Store,
+    checked: &mut smysl_check::incremental::Checked,
+    agent: &smysl_core::AgentId,
+    step: &Step,
+    at: u64,
+) -> usize {
+    let h: UnitCore = smysl_tel::investigate::hypothesis(
+        &step.claim,
+        &step.quotes,
+        Some(step.grounds[0]),
+        step.grounds.to_vec(),
+    );
+    let hu = canonical_uid(&h);
+    let explains = smysl_tel::investigate::explains(hu, step.grounds[0]);
+    let attest = smysl_ingest::stage::Attest::new(
+        agent.clone(),
+        smysl_core::Rung::Document,
+        smysl_core::Hlc::new(at, 0, agent.clone()),
+    );
+    let mut staged = smysl_ingest::stage::prepare_checked(
+        store,
+        checked,
+        vec![h],
+        vec![explains],
+        std::collections::BTreeMap::new(),
+        Vec::new(),
+        &attest,
+        Vec::new(),
+    );
+    let raised = usize::from(staged.has_errors())
+        + staged
+            .report
+            .diagnostics
+            .iter()
+            .filter(|d| {
+                d.code == smysl_core::Code::W606 && d.subject == smysl_core::Subject::Unit(hu)
+            })
+            .count();
+    let records = staged.records();
+    let batch = staged.checked.take().expect("prepare_checked checks");
+    store.append(&records).expect("a ledger commit appends");
+    checked.advance(batch);
+    raised
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +294,32 @@ mod tests {
         let r = claims(100);
         // The baseline, 100 claims, and a rebuttal every ten.
         assert_eq!(r.len(), 1 + 100 + 10);
+    }
+
+    /// A committed step checks clean against the kept check, and the kept check stays what the
+    /// full one says of the store (AC-8).
+    #[test]
+    fn a_committed_step_checks_clean_and_keeps_the_check() {
+        let ws = store(300, DEFAULT_SEED);
+        let mut s = ws.store.clone();
+        let opts = smysl_check::CheckOptions::default();
+        let mut checked = smysl_check::incremental::Checked::new(&s, &opts);
+        let agent = smysl_core::AgentId::new(AGENT).expect("an agent id");
+        let before = smysl_graph::StoreRead::unit_count(&s);
+        for (i, step) in ws.steps(20).iter().enumerate() {
+            assert_eq!(
+                ledger_commit(&mut s, &mut checked, &agent, step, 1 + i as u64),
+                0
+            );
+        }
+        assert_eq!(smysl_graph::StoreRead::unit_count(&s), before + 20);
+        assert_eq!(*checked.report(), smysl_check::check(&s, opts.clone()));
+        // A quote the window does not hold is counted.
+        let mut bad = ws.steps(21).pop().expect("a step");
+        bad.claim.push_str(", misquoted");
+        bad.quotes[0] = format!("{}#max=0.001", bad.grounds[0].canonical());
+        assert_eq!(ledger_commit(&mut s, &mut checked, &agent, &bad, 99), 1);
+        assert_eq!(*checked.report(), smysl_check::check(&s, opts));
     }
 
     #[test]

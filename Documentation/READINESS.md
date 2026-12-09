@@ -844,8 +844,9 @@ assertions on shared runners cry wolf. They say how a cost *grows*; they do not 
   which rate fell and why. CI's `bench-smoke` runs `--size s` on three platforms only to keep the
   command working and its digests equal; its rates are discarded.
 - **What an agent step costs.** GE-M7's arm (b) against (a), paired over ten Train-Ticket cases:
-  smysl's ledger adds 7.6 ms a tool call, mostly the result's ingest and the check after each
-  commit, against seconds for the model's request.
+  smysl's ledger adds 5.8 ms a tool call, against seconds for the model's request. A commit
+  checked in full had grown with the ledger; it is checked against the kept report now (AC-8),
+  and `smysl bench` times that commit (`ledger.commit`), so a cut sees it.
 
 **Next action:** the first baseline, at the 1.22 cut. Then each cut runs the two steps above. The
 scaling tests stay the instrument for a curve's shape, run when a change could bend one.

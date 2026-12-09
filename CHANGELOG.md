@@ -56,9 +56,17 @@ close. None of it moved in 1.21.
   a step against (a)'s, paired by case. M7-P5c's runs carry none and are skipped; nothing scored
   changes.
 - **What smysl adds to an agent step: 7.6 ms.** Ten of M7-P5c's cases, arms (a) and (b), on a
-  local `qwen2.5:14b-instruct`: paired by case, the ledger adds 5.4 to 11.3 ms a tool call, mostly
-  ingesting the result (3.5 ms) and checking the ledger after each commit (3.2 ms). A step's model
-  request takes seconds.
+  local `qwen2.5:14b-instruct`: paired by case, the ledger adds 5.4 to 11.3 ms a tool call, most
+  of it staging the result (3.5 ms), and of that the check the staging runs (3.2 ms). A step's
+  model request takes seconds.
+- **`smysl bench`'s `ledger` reports `ledger.commit`**: a ledger step committed as an agent
+  commits it, staged against the store's kept check (AC-8), appended, the check advanced.
+  0.037 to 0.045 ms a commit from `s` to `l`, flat while the store grows a hundredfold.
+  `ledger.step` and the workload's digest are unchanged.
+- **GE-M7's harness keeps its ledger's check.** Each commit was checked against the whole
+  store, about 1 µs a unit already in it (57 ms a commit at 36,000 units). It is staged with
+  `prepare_checked` now, as OKO's ledger example is; the reports are the same. The overhead per
+  agent step falls from 7.6 to 5.8 ms.
 - **READINESS §6 amended.** Each release cut runs `smysl bench --size l` against the previous
   baseline and commits the new one; the scaling tests stay for a curve's shape.
 

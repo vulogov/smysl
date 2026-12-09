@@ -1318,7 +1318,12 @@ mod tests {
         let mut lines = Vec::new();
         for arm in ["a", "b"] {
             let mut sc = script(root.clone());
-            let (s, _, _) = run_arm(Raw::load(&dir, &rel).unwrap(), arm, Some(&mut sc), &set);
+            let (s, w, _) = run_arm(Raw::load(&dir, &rel).unwrap(), arm, Some(&mut sc), &set);
+            assert_eq!(
+                w.kept_check_agrees(),
+                (arm == "b").then_some(true),
+                "({arm}) AC-8: the kept check is the full one"
+            );
             let names: Vec<&str> = s.tools.iter().map(|t| t.tool.as_str()).collect();
             assert_eq!(names, ["services", "compare", "hypothesise"], "({arm})");
             assert!(s.tools.iter().all(|t| t.ns > 0), "({arm}) {:?}", s.tools);

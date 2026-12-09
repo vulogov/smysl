@@ -68,7 +68,13 @@ fn every_workload_reports_its_stages_and_the_machine() {
         .collect();
     assert_eq!(
         stages,
-        ["ledger.step", "append", "ledger.claim", "ledger.quote"]
+        [
+            "ledger.step",
+            "ledger.commit",
+            "append",
+            "ledger.claim",
+            "ledger.quote"
+        ]
     );
     // Every stage of RFC SMYSL-11 §3 but `model` (PF-P4's) is heard by some workload: PF-P3's
     // exit.

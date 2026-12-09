@@ -1489,7 +1489,7 @@ its leading `#` lines would be lost, so that is refused without `--rewrite`, nam
   (auto, auto, 1fr),
   (
     ([Workload], [Data (`s` / `m` / `l`)], [What a pass does]),
-    ([`ledger`], [W-S: 10#super[3] / 10#super[4] / 10#super[5] claims], [The ledger step at every claim: a hypothesis built, appended, its quotes verified.]),
+    ([`ledger`], [W-S: 10#super[3] / 10#super[4] / 10#super[5] claims], [The ledger step at every claim: a hypothesis built, appended, its quotes verified. Then, in passes of their own, the same steps committed as an agent commits them (`ledger.commit`): staged against the store's kept check, appended, the check advanced.]),
     ([`check`, `pack`], [W-S], [Calls over the store, as many as make 200 ms.]),
     ([`tel`], [W-T: 10#super[3] / 10#super[5] / 10#super[6] records], [A telemetry incident (spans, logs, metric samples, Kubernetes snapshots around one fault) read, recorded and added to a substrate.]),
     ([`text`], [W-D: 0.1 / 5 / 50 MB; W-C: 10#super[3] / 10#super[5] / 10#super[6] messages], [A generated book in three scripts and a Telegram chat added to libraries, a unit a verse appended, the index completed.]),
@@ -1501,7 +1501,8 @@ its leading `#` lines would be lost, so that is refused without `--rewrite`, nam
   ),
 )
 
-`ledger`'s headline is ledger steps a second (RFC SMYSL-11 §3); every other workload's is what it
+`ledger`'s headline is ledger steps a second (RFC SMYSL-11 §3), and `ledger.commit` beside it is
+what an agent pays to commit one, its check included; every other workload's headline is what it
 does a second over the pass, and beside each headline is every stage the pass did work in, each
 over its own busy time, with its p50, p90 and p99 latency. `check` and `pack` report the time of
 one call. The library workloads keep their libraries in a directory under the system's

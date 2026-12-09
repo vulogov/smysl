@@ -47,7 +47,8 @@ pub const UNSTABLE_CV: f64 = 0.10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Workload {
-    /// The ledger step on W-S (§3): ledger steps a second, the headline.
+    /// The ledger step on W-S (§3): ledger steps a second, the headline; and `ledger.commit`, the
+    /// step staged against the store's kept check, appended, the check advanced (A4-9).
     Ledger,
     /// `check` over W-S: units checked a second, and the time a call takes.
     Check,
@@ -472,7 +473,41 @@ pub fn run(
                     assert_eq!(failed, 0, "a ledger step's quotes did not verify");
                 })
             });
+            // The same steps as an agent commits them (A4-9): staged against the store's kept
+            // check, appended, the check advanced. Passes of their own, so `ledger.step` stays
+            // what it was; the kept check is built once, untimed, and each pass starts from it.
+            let kept = smysl_check::incremental::Checked::new(
+                &w.store,
+                &smysl_check::CheckOptions::default(),
+            );
+            let agent = smysl_core::AgentId::new(ws::AGENT).expect("the bench's agent id");
+            let commits = timed(&mut |_| {
+                let mut store = w.store.clone();
+                let mut checked = kept.clone();
+                let (steps, agent) = (Arc::clone(&steps), agent.clone());
+                Box::new(move || {
+                    let failed: usize = steps
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| {
+                            ws::ledger_commit(&mut store, &mut checked, &agent, s, 1 + i as u64)
+                        })
+                        .sum();
+                    assert_eq!(failed, 0, "a committed ledger step did not check clean");
+                })
+            });
             let k = steps.len();
+            let mut rates = headline("ledger.step", "ledger step", k as u64, &passes);
+            rates.insert(
+                1,
+                rate(
+                    "ledger.commit",
+                    "commit",
+                    &commits,
+                    |p| (k as u64, 0, p.ns),
+                    Some(k),
+                ),
+            );
             (
                 Shape {
                     items: claims,
@@ -481,7 +516,7 @@ pub fn run(
                     digest: *h.finalize().as_bytes(),
                 },
                 k,
-                headline("ledger.step", "ledger step", k as u64, &passes),
+                rates,
             )
         }
         Workload::Check | Workload::Pack => {

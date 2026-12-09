@@ -9,9 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use smysl::incremental::Checked;
 use smysl::schemas::tel;
 use smysl::series::{MemBackend, Sample, SeriesInfo, Substrate};
-use smysl::stage::{prepare_attested, Attesting};
+use smysl::stage::{prepare_checked, Attesting};
 use smysl::tel::investigate as inv;
 use smysl::tel::readers::journald::Entry;
 use smysl::tel::{evidence, logs};
@@ -151,6 +152,9 @@ pub struct Ledger {
     pub alert: Uid,
     committed: BTreeSet<Uid>,
     clock: u64,
+    /// The store's check, kept so each commit checks only its batch against it (AC-8), as OKO's
+    /// ledger does; a full check a commit grew with the store (RFC SMYSL-11 A4-9).
+    checked: Checked,
 }
 
 struct By<'a> {
@@ -430,6 +434,7 @@ impl World {
         .expect("an alert");
         let open = inv::open("what is the root cause of the alert?", at, None);
         let (alert_uid, inv_uid) = (canonical_uid(&alert), canonical_uid(&open));
+        let checked = Checked::new(lib.store(), &smysl::CheckOptions::default());
         let mut ledger = Ledger {
             lib,
             agent: model.clone(),
@@ -437,12 +442,13 @@ impl World {
             alert: alert_uid,
             committed: BTreeSet::new(),
             clock: at,
+            checked,
         };
         let mut units = vec![self.metric_inst_unit.clone()];
         units.extend(self.series.values().map(|s| s.unit.clone()));
         units.extend(self.log_units.iter().cloned());
         let rels = self.log_relations.clone();
-        commit(&mut ledger, units, rels, &BTreeSet::new());
+        commit(&mut ledger, units, rels, &BTreeSet::new(), Vec::new());
         let model_units: BTreeSet<Uid> = [alert_uid, inv_uid].into();
         commit(
             &mut ledger,
@@ -453,9 +459,8 @@ impl World {
                 alert_uid,
             )],
             &model_units,
+            vec![smysl::Record::View(inv::view(inv_uid))],
         );
-        let view = smysl::Record::View(inv::view(inv_uid));
-        ledger.lib.append_records(&[view]).expect("the view");
         self.ledger = Some(ledger);
     }
 
@@ -484,7 +489,7 @@ impl World {
             }
             rels.push(inv::consulted(l.investigation, uid));
         }
-        commit(l, units, rels, &BTreeSet::new());
+        commit(l, units, rels, &BTreeSet::new(), Vec::new());
     }
 
     // ---- the tools ----------------------------------------------------------------------
@@ -874,6 +879,7 @@ impl World {
             vec![u.clone()],
             vec![inv::during(hu, investigation), inv::explains(hu, alert)],
             &model,
+            Vec::new(),
         );
         self.known.insert(hu, (Known::Hypothesis, u.clone()));
         // Rule TQ, per quote, as `smysl check` reads it.
@@ -928,6 +934,14 @@ impl World {
         out
     }
 
+    /// Whether the ledger's kept check is what a full check of its store says (AC-8); `None`
+    /// without a ledger.
+    #[cfg(test)]
+    pub fn kept_check_agrees(&self) -> Option<bool> {
+        let l = self.ledger.as_ref()?;
+        Some(*l.checked.report() == smysl::check(l.lib.store(), smysl::CheckOptions::default()))
+    }
+
     /// Commit BARO's hypotheses in (d), before the agent's first step.
     pub fn commit_ranking(&mut self, units: &[UnitCore]) {
         for u in units {
@@ -941,7 +955,7 @@ impl World {
             .iter()
             .map(|u| inv::explains(canonical_uid(u), l.alert))
             .collect();
-        commit(l, units.to_vec(), rels, &BTreeSet::new());
+        commit(l, units.to_vec(), rels, &BTreeSet::new(), Vec::new());
     }
 
     /// Units consulted (ids printed), and those any hypothesis cited: the unused-evidence rate's
@@ -968,7 +982,15 @@ impl World {
     }
 }
 
-fn commit(l: &mut Ledger, units: Vec<UnitCore>, relations: Vec<Relation>, model: &BTreeSet<Uid>) {
+/// Stage `units` and `relations` (and `extra`, records committed with them) against the ledger's
+/// kept check, append them, and advance the check.
+fn commit(
+    l: &mut Ledger,
+    units: Vec<UnitCore>,
+    relations: Vec<Relation>,
+    model: &BTreeSet<Uid>,
+    extra: Vec<smysl::Record>,
+) {
     let units: Vec<UnitCore> = units
         .into_iter()
         .filter(|u| !l.committed.contains(&canonical_uid(u)))
@@ -999,19 +1021,23 @@ fn commit(l: &mut Ledger, units: Vec<UnitCore>, relations: Vec<Relation>, model:
         now: l.clock,
     };
     let uids: Vec<Uid> = units.iter().map(canonical_uid).collect();
-    let staged = prepare_attested(
+    let mut staged = prepare_checked(
         l.lib.store(),
+        &l.checked,
         units,
         relations,
         BTreeMap::new(),
         vec![tel::decl()],
         &by,
+        extra,
     );
     assert!(
         !staged.has_errors(),
         "a ledger batch did not check clean: {:?}",
         staged.report.diagnostics
     );
+    let batch = staged.checked.take().expect("prepare_checked checks");
     l.lib.append_records(&staged.records()).expect("the append");
+    l.checked.advance(batch);
     l.committed.extend(uids);
 }
