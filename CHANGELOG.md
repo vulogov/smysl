@@ -55,6 +55,12 @@ close. None of it moved in 1.21.
   the calls. `ge_m7 steps --runs FILE` reads them: per arm and per tool, and each arm's tool time
   a step against (a)'s, paired by case. M7-P5c's runs carry none and are skipped; nothing scored
   changes.
+- **What smysl adds to an agent step: 7.6 ms.** Ten of M7-P5c's cases, arms (a) and (b), on a
+  local `qwen2.5:14b-instruct`: paired by case, the ledger adds 5.4 to 11.3 ms a tool call, mostly
+  ingesting the result (3.5 ms) and checking the ledger after each commit (3.2 ms). A step's model
+  request takes seconds.
+- **READINESS §6 amended.** Each release cut runs `smysl bench --size l` against the previous
+  baseline and commits the new one; the scaling tests stay for a curve's shape.
 
 ### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
 

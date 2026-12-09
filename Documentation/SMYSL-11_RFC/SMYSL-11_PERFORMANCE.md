@@ -8,7 +8,8 @@ the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its wo
 (A2-7, A2-9); PF-2's first run done (A2-8). PF-P4 built (A3): Part B complete, PF-4 met by the
 determinism matrix's meter axis. PF-P5 begun (A4): `--against` and `--estimate` built; T6 runs
 over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5); GE-M7's per-call timer built
-(A4-6), its run not yet made. Written before the 1.22 release cut, which it
+(A4-6): (b) adds 7.6 ms an agent step (A4-7); READINESS §6 amended (A4-8). PF-P5 waits on PF-2
+and the baseline at the cut. Written before the 1.22 release cut, which it
 blocks only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
@@ -595,8 +596,30 @@ it never holds two.
   own, so arm (b)'s record also says which smysl stages the time went to (`stages`, PF-P4).
   The fields are added to `runs.jsonl`; nothing scored reads them. `ge_m7 steps --runs FILE`
   reports per arm and tool, and (b) − (a) in tool time a step, paired by case, the mean of each
-  run's calls. The measuring run, 10 of M7-P5c's cases in arms (a) and (b), is next; it spends
-  on the Claude API and waits for the author's word.
+  run's calls.
+- **A4-7. The overhead per agent step: 7.6 ms** (§4.7), at `ac2bc8d`, 2026-12-08. Ten of
+  M7-P5c's 90 cases, every ninth as `scored-run-cases.txt` lists them (nine fault types), in arms
+  (a) and (b), 20 runs. **Settled (the author's decision):** the agent was
+  `qwen2.5:14b-instruct` on a local Ollama, not M7-P5c's Haiku, so the run spent nothing. A
+  call's cost is the harness's, not the model's; the model decides only which calls are made,
+  and the reading is per step.
+
+  | | (a) | (b) |
+  |---|---|---|
+  | Tool calls | 153 | 121 |
+  | A call: mean, p50, p90 | 3.7, 0.13, 2.0 ms | 11.4, 8.5, 13.1 ms |
+  | A run: tools; setup; model | 56 ms; 0; 78.6 s | 138 ms; 44 ms; 61.3 s |
+
+  Paired by case, (b) − (a) in tool time a step: mean 7.6 ms, median 7.3 ms, from 5.4 to
+  11.3 ms. A step's model request takes seconds, so smysl's ledger is about a thousandth of an
+  investigation's wall time. Where (b)'s time goes, per tool call: `ingest.doc` 3.5 ms (the
+  tool's text made into units), `check` 3.2 ms (the ledger checked after each commit), `append`
+  0.08 ms; `ledger.claim` and `ledger.quote` about 2 µs. `logs` is the dearest tool in both arms
+  (30 and 51 ms a call, 225 ms at most). The arms made different calls, so a tool's means compare
+  different mixes; the paired step is the reading. Not shown at 25 steps: whether `check` after
+  each commit grows with the ledger. Nothing scored was read or changed.
+- **A4-8. READINESS §6 amended**: the release cut runs `smysl bench --size l` against the
+  previous baseline (§4.5); the scaling tests stay as the instrument for a curve's shape.
 
 ## 10. R1 (2026-12-07)
 
