@@ -9,30 +9,40 @@ and the facade asserts the two are independent.
 
 ## Unreleased — 1.22.0
 
-What 1.21 leaves open, by what it blocks rather than the order it is easiest. 1.21 built two RFCs
-to their last phase; what they did not settle, and what earlier releases left, is where the work
-starts.
+Two RFCs, both built in full, and a follow-up to a third. GE-M7 has run (RFC SMYSL-10), from
+RCAEval replay to a Train-Ticket deployment of its own, and smysl now measures its own speed
+(RFC SMYSL-11). One crate is new, `smysl-bench`, behind the facade's `bench` feature. The wire
+format did not change, the registry is 176, and `smysl/1.0` holds.
 
-**GE-M7 was the reason for the telemetry work, and it has now run** on the Train-Ticket testbed
-(D-T12): the change data finds the root, and the ledger's change units do not help name the
-cause (below).
+**GE-M7: an agent with a ledger (RFC SMYSL-10, M7-P1 to M7-P5).** On RCAEval replay with a local
+model, the ledger and rule TQ's feedback lower the share of fabricated claims: 1.2 % against
+4.1 % pooled over the 264 cases not used to freeze the prompt (−0.029 [−0.055, −0.008]), so
+SMYSL-3 §26's stop condition does not fire. The held-out run alone did not replicate it, and on
+Claude Haiku 5.5 the sign is the same and the interval reaches 0. Every `SMY-W606` raised was a
+real fabrication. On Train-Ticket, deployed locally with faults injected and 90 cases captured,
+the change data finds the root: first in 49 of 60 change-caused cases with the `changes` tool, in
+1 without. The ledger does not help name the causal change (43 of 60, against 50 without), so
+D-T12 is closed as not supported.
 
-**Episode similarity on real incidents is still weak.** `tel/minhash/2` met no SMYSL-9 gate on
-RCAEval. On Sock Shop the cause is singleton templates, lines that keep their own user names;
-dropping them restores recurrence to 0.55, but that is a diagnosis, not yet a recipe option. On
-Train Ticket the shortfall has no named cause. Renaming the series moves MinHash by up to 0.04,
-the size of the differences gated.
+**Performance, measured (RFC SMYSL-11, PF-P1 to PF-P5).** `smysl::perf` meters every stage as it
+runs, and a build that installs no probe gives the same bytes. `--perf` prints the stages a
+command ran; a program can serve them as Prometheus text or keep them as smysl telemetry.
+`smysl bench` times ten seeded workloads stage by stage, refuses a debug build, compares a run
+`--against` a baseline and sizes a deployment with `--estimate`. Its rates repeat within 2.6 %
+over three days (PF-2), and the first baseline is in `Documentation/perf/`. In an agent's loop,
+the ledger adds 5.8 ms a tool call, once a commit's check is kept rather than redone over the
+whole store.
 
-**The language server in more editors.** Neovim is the recipe that was run in an editor; the
-Helix, VS Code and Zed recipes are read against their documentation, not run.
+**Episode similarity (SMYSL-9 R3-A).** `min=N` reads a template seen fewer than `N` times as
+absent: on Sock Shop, recurrence recall@5 rises from 0.24 to 0.56. On Train Ticket the new
+templates are request payloads printed whole, different in every window, and no template reading
+tried beats none, so that is the advice for such a system.
 
-**And what earlier releases left.** The real-data runs (GE-M1 on a cluster observed for seven
-days, the Zabbix fixtures, GE-M2 and GE-M5 on DeathStarBench at production-like load);
-calibration on a production system rather than a benchmark; OKO's own ledger, which is OKO's
-code; the cache's written share, the repair a cut would do, the bound stated in tokens, the
-sizing residual on German, the Ollama arm's model size; questions still unread, a subject by a
-name the store does not write, GE-T7 on a thousand real works, and the ones only people can
-close. None of it moved in 1.21.
+**Still open.** Helix, VS Code and Zed recipes for the language server are read, not run. GE-M7's
+held-out replication (G-9) failed, and on a hosted model it is undecided. The real-data runs
+(GE-M1 on a cluster observed for seven days, the Zabbix fixtures, GE-M2 and GE-M5 on
+DeathStarBench at production-like load), calibration on a production system, OKO's own ledger,
+and the rest 1.21 listed did not move.
 
 ### `smysl bench --against` and `--estimate` (RFC SMYSL-11 PF-P5)
 

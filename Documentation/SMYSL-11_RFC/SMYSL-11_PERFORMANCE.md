@@ -1,8 +1,8 @@
 # RFC SMYSL-11 — performance: rates at a release cut, and live in the library
 
 **Author:** Vladimir Ulogov
-**Status:** draft, R1 (2026-12-07): §10 lists what R1 found and how each finding is settled;
-the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
+**Status:** amended in review against the code (R1, 2026-12-07; §10). PF-P1 to PF-P5 built
+(1.22): complete, every gate met. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
 PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
 the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its workloads
 (A2-7, A2-9); PF-2 met over three runs (A2-8, A4-11). PF-P4 built (A3): Part B complete, PF-4
@@ -10,8 +10,8 @@ met by the determinism matrix's meter axis. PF-P5 done (A4): `--against` and `--
 over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5); GE-M7's per-call timer built
 (A4-6): (b) adds 7.6 ms an agent step (A4-7), 5.8 ms once a commit's check is kept (A4-9);
 READINESS §6 amended (A4-8); the first baseline committed, `--size l` at `6492b99` (A4-10).
-Every phase is done and every gate met. Written before the 1.22 release cut, which it blocked
-only in that the cut carries the first baseline (§8, PF-P5).
+Written before the 1.22 release cut, which it blocked only in that the cut carries the first
+baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
 before.
