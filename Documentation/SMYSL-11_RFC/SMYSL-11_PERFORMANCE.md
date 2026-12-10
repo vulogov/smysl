@@ -5,13 +5,13 @@
 the text below is amended to match. PF-P1 done; PF-P2 done (A1): PF-1 and PF-7 met in CI (A1-7),
 PF-3 met after per-thread counters (A1-4, A1-10), PF-5 met as A1-8 rewords it, PF-6 met after
 the scaling tests' timer was fixed (A1-9). PF-P3 built (A2), PF-7 met for its workloads
-(A2-7, A2-9); PF-2's first run done (A2-8). PF-P4 built (A3): Part B complete, PF-4 met by the
-determinism matrix's meter axis. PF-P5 begun (A4): `--against` and `--estimate` built; T6 runs
+(A2-7, A2-9); PF-2 met over three runs (A2-8, A4-11). PF-P4 built (A3): Part B complete, PF-4
+met by the determinism matrix's meter axis. PF-P5 done (A4): `--against` and `--estimate` built; T6 runs
 over three texts, so `measure` at `l` takes 18.5 min (A4-4, A4-5); GE-M7's per-call timer built
 (A4-6): (b) adds 7.6 ms an agent step (A4-7), 5.8 ms once a commit's check is kept (A4-9);
 READINESS §6 amended (A4-8); the first baseline committed, `--size l` at `6492b99` (A4-10).
-PF-P5 waits on PF-2's third run. Written before the 1.22 release cut, which it
-blocks only in that the cut carries the first baseline (§8, PF-P5).
+Every phase is done and every gate met. Written before the 1.22 release cut, which it blocked
+only in that the cut carries the first baseline (§8, PF-P5).
 **Target compatibility:** smysl 1.x, strictly additive; format `smysl/1.0`, unchanged. A build
 that never installs a probe gives the same bytes, the same API and the same diagnostics as
 before.
@@ -694,6 +694,33 @@ it never holds two.
 
   `query`'s `pack`, the stage PF-2 watches, was the one rate slower in the quiet run (2,771
   against 3,111 a second, −10.9 %, within its flag at −16 %).
+- **A4-11. PF-2 met** (2026-12-10). Three runs of `--size m --workload all` on the author's
+  machine with one binary, `944841b` with A2-8's W-Q fix (`~/smysl-pf2`, its SHA-256 checked
+  before each run): 2026-12-08 14:40, 2026-12-09 10:28 and 2026-12-10 13:22, about 20 and 27
+  hours apart, each about 7 minutes, the 1-minute load between 1.7 and 2.9 in run 3. Every
+  workload's digest is the same in all three. The CV across the three runs' medians, as a
+  population standard deviation over the mean (a sample one is 1.2 times larger, and changes no
+  verdict):
+
+  | Headline | Run 1 | Run 2 | Run 3 | CV (≤ 5 %) |
+  |---|---|---|---|---|
+  | `ledger.step` | 111,600 | 106,500 | 110,800 | 2.0 % |
+  | `check` | 1,598,000 | 1,523,000 | 1,620,000 | 2.6 % |
+  | `pack` | 86.8 | 88.4 | 88.2 | 0.8 % |
+  | `tel` | 109,600 | 112,700 | 112,900 | 1.3 % |
+  | `text` | 703 | 686 | 694 | 1.0 % |
+  | `doc` | 99,950 | 99,540 | 102,000 | 1.1 % |
+  | `lib` | 1,900 | 1,895 | 1,908 | 0.3 % |
+  | `query` | 43.8 | 43.2 | 43.8 | 0.6 % |
+  | `measure` | 0.1077 | 0.1072 | 0.1076 | 0.2 % |
+  | `sign+verify` | 32,750 | 32,730 | 32,720 | 0.0 % |
+
+  Of the other sixteen stages (≤ 10 %), the largest is `query`'s `pack` at 5.1 % (22,690,
+  20,540 and 20,270 a second: the first run faster, the two since alike), then `lib`'s `check`
+  at 2.6 %; the rest are at 2.1 % or under. Run 2 was the slowest in `ledger` and `check`, by 4
+  to 5 %. The binary predates
+  `ledger.commit` (A4-9), which PF-2 therefore does not cover; A4-10's two `--size l` runs agreed
+  on it within 1 %.
 
 ## 10. R1 (2026-12-07)
 

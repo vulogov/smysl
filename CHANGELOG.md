@@ -76,6 +76,9 @@ close. None of it moved in 1.21.
   (p50 117 ms); `measure` 0.038; `sign+verify` 32,547 records. Every CV is under 6 %. There is no
   earlier baseline to compare with; 1.23's cut compares against this one. A first run on a busy
   machine was up to 20 % slower and nothing flagged it, so a cut's run waits for a quiet machine.
+- **PF-2 met: `smysl bench`'s rates repeat.** Three runs of `--size m` a day apart on one
+  machine and binary: every digest the same, every headline rate within 2.6 % (CV) across the
+  runs, every other stage within 5.1 % (`query`'s `pack`). The gates ask for 5 % and 10 %.
 
 ### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
 
