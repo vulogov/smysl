@@ -179,13 +179,20 @@ impl MemPostings {
     /// holds, in uid order, with the gist repeated four times, the body twice and the detail
     /// once. The repetition is BM25's only way to express field weight, and it has to be here
     /// too or the lengths and the term frequencies would both be different numbers.
+    ///
+    /// Metered as `index` (RFC SMYSL-11 §3): tokens indexed, from the documents' bytes.
     pub fn index(store: &(impl StoreRead + ?Sized), analyzer: &dyn Analyze) -> MemPostings {
+        use smysl_core::perf::{done, span, Stage};
+        let _op = span(Stage::Index);
         let mut out = MemPostings::new(analyzer);
+        let mut bytes = 0;
         for (uid, _) in store.units() {
             if let Some(text) = document_text(store, uid) {
+                bytes += text.len() as u64;
                 out.add(*uid, &analyzer.terms(&text));
             }
         }
+        done(Stage::Index, out.total, bytes);
         out
     }
 

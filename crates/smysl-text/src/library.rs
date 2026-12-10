@@ -1174,7 +1174,27 @@ impl Library {
         self.add_with(input, &spec, Some(mid), caps)
     }
 
+    /// `add`, `append` and `supersede`, metered as `ingest.text` (RFC SMYSL-11 §3): parts added,
+    /// from the input's bytes.
     fn add_with(
+        &mut self,
+        input: &Input<'_>,
+        spec: &AddSpec,
+        supersedes: Option<Mid>,
+        caps: &Caps,
+    ) -> Result<Added, LibError> {
+        use smysl_core::perf::{done, span, Stage};
+        let _op = span(Stage::IngestText);
+        let added = self.add_with_unmetered(input, spec, supersedes, caps)?;
+        done(
+            Stage::IngestText,
+            added.parts.len() as u64,
+            input.len() as u64,
+        );
+        Ok(added)
+    }
+
+    fn add_with_unmetered(
         &mut self,
         input: &Input<'_>,
         spec: &AddSpec,

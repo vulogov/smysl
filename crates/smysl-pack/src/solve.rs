@@ -239,7 +239,22 @@ impl Choice {
     }
 }
 
+/// Build a pack under `req`'s budget.
+///
+/// Metered as `pack` (RFC SMYSL-11 §3): one pack built, whether or not it fits.
 pub fn pack(
+    store: &(impl StoreRead + ?Sized),
+    salience: &SalienceReport,
+    req: &PackRequest,
+) -> Result<Pack, PackError> {
+    use smysl_core::perf::{done, span, Stage};
+    let _op = span(Stage::Pack);
+    let out = pack_unmetered(store, salience, req);
+    done(Stage::Pack, 1, 0);
+    out
+}
+
+fn pack_unmetered(
     store: &(impl StoreRead + ?Sized),
     salience: &SalienceReport,
     req: &PackRequest,

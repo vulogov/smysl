@@ -18,69 +18,33 @@
 
 use std::time::Instant;
 
-use smysl_core::{
-    canonical_uid, KernelType, Record, RelKind, Relation, SourceKind, SourceRef, Status, Uid,
-    UnitCoreBuilder,
-};
 use smysl_graph::{salience, SalienceRequest, Store};
 
-/// A store with real depth and fan-out.
-///
-/// Each claim grounds on its predecessor and on one seven back, so the graph is neither a
-/// chain (no fan-out) nor a star (no depth). Both shapes would understate the cost of a walk.
+/// W-S (RFC SMYSL-11 §4.2) at `n` claims, from the one generator `smysl bench` uses, so a ratio
+/// here and a per-call time there are measured on the same store (PF-6). Its claims are the
+/// shape this test always had: each grounded on its predecessor and on one seven back, so the
+/// graph is neither a chain (no fan-out) nor a star (no depth), and a rebuttal every ten. Beside
+/// them, a tenth as many telemetry windows (at least 16, at most 960).
 fn store(n: usize) -> Store {
-    let mut records: Vec<Record> = Vec::new();
-    let mut uids: Vec<Uid> = Vec::new();
-
-    let base = UnitCoreBuilder::new(
-        KernelType::Evidence,
-        "a baseline reading for the scaling measurement",
-        Status::Measured,
-    )
-    .source(SourceRef::new(SourceKind::Metric, "m"))
-    .build()
-    .unwrap();
-    uids.push(canonical_uid(&base));
-    records.push(Record::Unit(base));
-
-    for i in 0..n {
-        let grounds: Vec<Uid> = if i < 7 {
-            vec![uids[0]]
-        } else {
-            vec![uids[i], uids[i - 6]]
-        };
-        let core = UnitCoreBuilder::new(
-            KernelType::Claim,
-            format!("generated claim number {i} in the scaling store"),
-            Status::Inferred,
-        )
-        .grounds(grounds)
-        .build()
-        .unwrap();
-        uids.push(canonical_uid(&core));
-        records.push(Record::Unit(core));
-    }
-
-    // A rebuttal every ten units, so the rebuttal term has something to weigh.
-    for i in (0..n).step_by(10) {
-        if i + 5 < uids.len() {
-            records.push(Record::Relation(Relation::new(
-                RelKind::Rebuts,
-                uids[i + 5],
-                uids[i],
-            )));
-        }
-    }
-    Store::from_records(records)
+    smysl_bench::ws::store(n, smysl_bench::ws::DEFAULT_SEED).store
 }
 
-/// Median of five, so one scheduling hiccup does not become the number.
+/// Milliseconds a call, the median of five samples, so one scheduling hiccup does not become
+/// the number. One untimed call first, then each sample times as many calls as fill 50 ms: a
+/// sub-millisecond call timed once is a cold cache and a clock read as much as the work, which
+/// made the smallest size slow and its first ratio low (RFC SMYSL-11 A1-6, PF-6).
 fn timed(f: impl Fn()) -> f64 {
+    let t = Instant::now();
+    f();
+    let warm = t.elapsed().as_secs_f64();
+    let calls = ((0.05 / warm.max(1e-6)).ceil() as usize).clamp(1, 1000);
     let mut runs: Vec<f64> = (0..5)
         .map(|_| {
             let t = Instant::now();
-            f();
-            t.elapsed().as_secs_f64() * 1000.0
+            for _ in 0..calls {
+                f();
+            }
+            t.elapsed().as_secs_f64() * 1000.0 / calls as f64
         })
         .collect();
     runs.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -92,10 +56,10 @@ fn timed(f: impl Fn()) -> f64 {
 fn pack_per_call_cost_when_the_budget_binds() {
     use smysl_pack::{pack, PackRequest};
 
-    println!("\npack with a binding budget, in process, median of 5\n");
+    println!("\npack with a binding budget, in process, ms a call, median of 5 samples\n");
     println!("{:>7}  {:>10}  {:>8}", "units", "ms", "x per 2x");
     let mut prev: Option<f64> = None;
-    for n in [250usize, 500, 1_000, 2_000, 4_000, 8_000] {
+    for n in [1_000usize, 2_000, 4_000, 8_000, 16_000] {
         let s = store(n);
         let sal = salience(&s, &SalienceRequest::default());
         // A fraction of what the scope needs, so the greedy has to choose throughout.

@@ -1013,7 +1013,7 @@ impl<'a> Ingestor<'a> {
         let mut first: Option<String> = None;
 
         for attempt in 0..=self.opts.repair_attempts {
-            let completion = match provider.complete(&request) {
+            let completion = match smysl_provider::complete(provider, &request) {
                 Ok(c) => c,
                 // A provider failure is not a model mistake, so it does not spend the repair
                 // budget - but rule I still applies, so the span degrades rather than taking

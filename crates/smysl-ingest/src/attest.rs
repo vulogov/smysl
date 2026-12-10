@@ -208,7 +208,7 @@ pub fn attest(
             .with_system(&template.system)
             .with_max_output(opts.max_output);
 
-        let completion = provider.complete(&request)?;
+        let completion = smysl_provider::complete(provider, &request)?;
         report.calls += 1;
         report.usage.input_tokens += completion.usage.input_tokens;
         report.usage.output_tokens += completion.usage.output_tokens;

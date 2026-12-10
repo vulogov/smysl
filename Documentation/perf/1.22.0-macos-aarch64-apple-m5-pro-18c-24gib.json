@@ -1,0 +1,184 @@
+{
+  "schema": "smysl-bench/1",
+  "fingerprint": {
+    "smysl": "1.22.0",
+    "commit": "6492b99853a5",
+    "rustc": "rustc 1.94.1 (e408947bf 2026-03-25)",
+    "profile": "release",
+    "features": "cli,local,render-typst,lsp,sign,tel,text,bench,stage,ingest,providers",
+    "os": "macos",
+    "arch": "aarch64",
+    "cpu": "Apple M5 Pro",
+    "cores": "18",
+    "memory": "24.0 GiB"
+  },
+  "runs": [
+    {
+      "workload": "ledger",
+      "size": "l",
+      "set": "W-S",
+      "items": 100000,
+      "item": "claims",
+      "bytes": 0,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 100000,
+      "digest": "cccc7b1e99ab6005b9ec724965fd6c95a62a444f679070f3f43d28f793b54227",
+      "rates": [
+        { "stage": "ledger.step", "unit": "ledger step", "median": 101157.430677, "min": 99100.362745, "max": 101613.559821, "cv": 0.010513, "unstable": false, "units": 100000, "bytes": 0, "per_call_ns": null, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "ledger.commit", "unit": "commit", "median": 24230.599463, "min": 23775.896958, "max": 24260.043156, "cv": 0.009184, "unstable": false, "units": 100000, "bytes": 0, "per_call_ns": 41270, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "append", "unit": "record", "median": 356069.869839, "min": 349335.828923, "max": 357592.34817, "cv": 0.010761, "unstable": false, "units": 200000, "bytes": 52162906, "per_call_ns": null, "p50_ns": 6143, "p90_ns": 6143, "p99_ns": 8191 },
+        { "stage": "ledger.claim", "unit": "claim", "median": 1018959.35902, "min": 1014893.377636, "max": 1024173.778529, "cv": 0.003844, "unstable": false, "units": 100000, "bytes": 5183932, "per_call_ns": null, "p50_ns": 1023, "p90_ns": 1279, "p99_ns": 1535 },
+        { "stage": "ledger.quote", "unit": "quote", "median": 1084156.028874, "min": 1080402.366474, "max": 1090786.896994, "cv": 0.00406, "unstable": false, "units": 200000, "bytes": 13195042, "per_call_ns": null, "p50_ns": 2047, "p90_ns": 2047, "p99_ns": 2559 }
+      ]
+    },
+    {
+      "workload": "check",
+      "size": "l",
+      "set": "W-S",
+      "items": 100000,
+      "item": "claims",
+      "bytes": 0,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 1,
+      "digest": "4249fa9c45fdf9a5aa4e01ee0974b1158bf195797f33ec18ddd71c8358b5bfb9",
+      "rates": [
+        { "stage": "check", "unit": "unit", "median": 942818.061242, "min": 934054.071176, "max": 954666.646849, "cv": 0.009785, "unstable": false, "units": 100970, "bytes": 0, "per_call_ns": 107093833, "p50_ns": null, "p90_ns": null, "p99_ns": null }
+      ]
+    },
+    {
+      "workload": "pack",
+      "size": "l",
+      "set": "W-S",
+      "items": 100000,
+      "item": "claims",
+      "bytes": 0,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 1,
+      "digest": "4249fa9c45fdf9a5aa4e01ee0974b1158bf195797f33ec18ddd71c8358b5bfb9",
+      "rates": [
+        { "stage": "pack", "unit": "pack", "median": 6.585184, "min": 6.512811, "max": 6.680735, "cv": 0.010034, "unstable": false, "units": 1, "bytes": 0, "per_call_ns": 151856042, "p50_ns": null, "p90_ns": null, "p99_ns": null }
+      ]
+    },
+    {
+      "workload": "tel",
+      "size": "l",
+      "set": "W-T",
+      "items": 1000001,
+      "item": "records",
+      "bytes": 232227946,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 0,
+      "digest": "3d7b268d9349708ea3cdac066b651f94263968b16f56d78a4d3bfa451c4dcf98",
+      "rates": [
+        { "stage": "tel", "unit": "record", "median": 84930.769511, "min": 84208.47222, "max": 85207.323643, "cv": 0.004495, "unstable": false, "units": 1000001, "bytes": 0, "per_call_ns": null, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "ingest.tel", "unit": "record", "median": 1079793.114481, "min": 1063525.88841, "max": 1089908.833032, "cv": 0.008977, "unstable": false, "units": 1000001, "bytes": 232227946, "per_call_ns": null, "p50_ns": 1023, "p90_ns": 1279, "p99_ns": 1791 }
+      ]
+    },
+    {
+      "workload": "text",
+      "size": "l",
+      "set": "W-D+W-C",
+      "items": 307741315,
+      "item": "bytes",
+      "bytes": 307741315,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 0,
+      "digest": "5c7257109dfacc3c5b149f5146ce6dd0f1c7d21f42fb28697fb37e76ba980130",
+      "rates": [
+        { "stage": "text", "unit": "part", "median": 677.651743, "min": 673.136269, "max": 686.761312, "cv": 0.008197, "unstable": false, "units": 11589, "bytes": 0, "per_call_ns": null, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "ingest.text", "unit": "part", "median": 1339.546736, "min": 1335.081933, "max": 1367.582786, "cv": 0.009818, "unstable": false, "units": 11589, "bytes": 307741315, "per_call_ns": null, "p50_ns": 58720255, "p90_ns": 99664500, "p99_ns": 99664500 },
+        { "stage": "index", "unit": "token", "median": 6126536.344478, "min": 5800224.142241, "max": 6169135.383236, "cv": 0.025532, "unstable": false, "units": 13854608, "bytes": 107849960, "per_call_ns": null, "p50_ns": 1791, "p90_ns": 2261408125, "p99_ns": 2261408125 },
+        { "stage": "append", "unit": "record", "median": 289734.969889, "min": 288844.83252, "max": 291777.668714, "cv": 0.003818, "unstable": false, "units": 277092, "bytes": 60786744, "per_call_ns": null, "p50_ns": 57343, "p90_ns": 20971519, "p99_ns": 22685916 }
+      ]
+    },
+    {
+      "workload": "doc",
+      "size": "l",
+      "set": "W-S",
+      "items": 100000,
+      "item": "claims",
+      "bytes": 1785558,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 0,
+      "digest": "7faf4dbebbff40cc5237c4d7da60795d4d3911c87ba1a001a8beeba2b1d81119",
+      "rates": [
+        { "stage": "doc", "unit": "unit", "median": 14704.942214, "min": 14563.36077, "max": 14739.317678, "cv": 0.005037, "unstable": false, "units": 200001, "bytes": 0, "per_call_ns": null, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "ingest.doc", "unit": "unit", "median": 14716.057121, "min": 14574.914318, "max": 14749.658614, "cv": 0.00501, "unstable": false, "units": 200001, "bytes": 1785558, "per_call_ns": null, "p50_ns": 134217727, "p90_ns": 13460594000, "p99_ns": 13460594000 },
+        { "stage": "check", "unit": "unit", "median": 531727.060083, "min": 525365.371545, "max": 540367.285917, "cv": 0.011043, "unstable": false, "units": 100001, "bytes": 0, "per_call_ns": null, "p50_ns": 188068292, "p90_ns": 188068292, "p99_ns": 188068292 }
+      ]
+    },
+    {
+      "workload": "lib",
+      "size": "l",
+      "set": "W-L",
+      "items": 10000,
+      "item": "files",
+      "bytes": 14138723,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 0,
+      "digest": "8f2c25dca3750aafb2f387def66a04dbe025e05aabbd6896b7199e4a6f106e98",
+      "rates": [
+        { "stage": "lib", "unit": "file", "median": 128.179297, "min": 125.941116, "max": 132.007641, "cv": 0.020836, "unstable": false, "units": 10000, "bytes": 0, "per_call_ns": null, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "ingest.lib", "unit": "file", "median": 128.226774, "min": 125.985519, "max": 132.055409, "cv": 0.020839, "unstable": false, "units": 10000, "bytes": 14138723, "per_call_ns": null, "p50_ns": 77986833084, "p90_ns": 77986833084, "p99_ns": 77986833084 },
+        { "stage": "append", "unit": "record", "median": 524600.842196, "min": 458456.397127, "max": 529290.276216, "cv": 0.058835, "unstable": false, "units": 120001, "bytes": 16978723, "per_call_ns": null, "p50_ns": 228747250, "p90_ns": 228747250, "p99_ns": 228747250 },
+        { "stage": "check", "unit": "unit", "median": 846781.385655, "min": 794174.004119, "max": 857186.935703, "cv": 0.030849, "unstable": false, "units": 100001, "bytes": 0, "per_call_ns": null, "p50_ns": 20479, "p90_ns": 118077375, "p99_ns": 118077375 }
+      ]
+    },
+    {
+      "workload": "query",
+      "size": "l",
+      "set": "W-Q",
+      "items": 100,
+      "item": "queries",
+      "bytes": 50004336,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 100,
+      "digest": "9e945c2e668b0ae569dadbdf32e13b3087452a0a146fb610adcb4146fa9bb42b",
+      "rates": [
+        { "stage": "query", "unit": "query", "median": 3.966405, "min": 3.849486, "max": 3.970845, "cv": 0.013417, "unstable": false, "units": 100, "bytes": 0, "per_call_ns": null, "p50_ns": 117440511, "p90_ns": 536870911, "p99_ns": 553269500 },
+        { "stage": "index", "unit": "token", "median": 8393318.694602, "min": 8005619.381314, "max": 8437645.562071, "cv": 0.021623, "unstable": false, "units": 130164960, "bytes": 808541440, "per_call_ns": null, "p50_ns": 402653183, "p90_ns": 411194834, "p99_ns": 420094125 },
+        { "stage": "pack", "unit": "pack", "median": 2770.979257, "min": 2726.560104, "max": 2817.415289, "cv": 0.014619, "unstable": false, "units": 20, "bytes": 0, "per_call_ns": null, "p50_ns": 163839, "p90_ns": 607500, "p99_ns": 607500 }
+      ]
+    },
+    {
+      "workload": "measure",
+      "size": "l",
+      "set": "W-D",
+      "items": 50004336,
+      "item": "bytes",
+      "bytes": 50004336,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 7,
+      "digest": "193ca902105b5d45823ff048ec1bc37ee59204d88badc86c466945324e49f7a5",
+      "rates": [
+        { "stage": "measure", "unit": "measure", "median": 0.037914, "min": 0.03639, "max": 0.038264, "cv": 0.020288, "unstable": false, "units": 7, "bytes": 0, "per_call_ns": null, "p50_ns": 8589934591, "p90_ns": 122648760625, "p99_ns": 122648760625 }
+      ]
+    },
+    {
+      "workload": "sign",
+      "size": "l",
+      "set": "W-S",
+      "items": 100000,
+      "item": "claims",
+      "bytes": 0,
+      "seed": 11,
+      "repeats": 5,
+      "calls": 0,
+      "digest": "e53073b4ad3fed9fa727dc47ab987020c3cc97b4abc105308adc3dfbffd1e723",
+      "rates": [
+        { "stage": "sign+verify", "unit": "record", "median": 32547.046581, "min": 32521.438883, "max": 32607.178881, "cv": 0.001086, "unstable": false, "units": 110001, "bytes": 0, "per_call_ns": null, "p50_ns": null, "p90_ns": null, "p99_ns": null },
+        { "stage": "sign", "unit": "signature", "median": 113224.552255, "min": 113146.733663, "max": 113406.045082, "cv": 0.00097, "unstable": false, "units": 110001, "bytes": 14138723, "per_call_ns": null, "p50_ns": 10239, "p90_ns": 10239, "p99_ns": 10239 },
+        { "stage": "verify", "unit": "signature", "median": 45813.253303, "min": 45760.387481, "max": 45888.137538, "cv": 0.001171, "unstable": false, "units": 110001, "bytes": 14138723, "per_call_ns": null, "p50_ns": 24575, "p90_ns": 24575, "p99_ns": 24575 }
+      ]
+    }
+  ]
+}

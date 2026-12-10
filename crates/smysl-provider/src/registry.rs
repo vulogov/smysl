@@ -150,7 +150,7 @@ impl Registry {
                 last = e;
                 continue;
             }
-            match p.complete(req) {
+            match crate::complete(p.as_ref(), req) {
                 Ok(completion) => {
                     return Ok(Routed {
                         completion,
@@ -312,6 +312,52 @@ pub(crate) mod tests {
 
     fn id(s: &str) -> ProviderId {
         ProviderId::new(s).unwrap()
+    }
+
+    // -- the model stage -----------------------------------------------------
+
+    /// RFC SMYSL-11 §3: each call a routed task makes is one `model` unit, timed at the call.
+    #[test]
+    fn a_routed_call_is_heard_as_the_model_stage() {
+        use smysl_core::perf::{observe, Recorder, Stage};
+        use std::sync::atomic::AtomicU64;
+        use std::sync::Arc;
+        let t = Arc::new(AtomicU64::new(0));
+        let c = t.clone();
+        let rec = Arc::new(Recorder::new(Box::new(move || {
+            c.fetch_add(1_000, Ordering::SeqCst)
+        })));
+        let r = Registry::new()
+            .with_provider(Box::new(Mock::new("local", true)))
+            .route(Task::ContentIngest, id("local"));
+        observe(rec.clone(), || {
+            r.complete(Task::ContentIngest, &req()).unwrap();
+        });
+        let s = rec.snapshot();
+        let m = s
+            .stage(Stage::Model)
+            .expect("the model stage heard the call");
+        assert_eq!((m.units, m.ops, m.in_flight), (1, 1, 0));
+        assert!(m.max_ns > 0);
+        assert_eq!(s.stages.len(), 1, "a call is no other stage's work");
+
+        // A request that never reached a provider is an attempt, not a call.
+        let down = Registry::new()
+            .with_provider(Box::new(Mock::failing(
+                "down",
+                true,
+                ProviderError::Unreachable,
+            )))
+            .route(Task::ContentIngest, id("down"));
+        let rec2 = Arc::new(Recorder::new(Box::new(move || {
+            t.fetch_add(1, Ordering::SeqCst)
+        })));
+        observe(rec2.clone(), || {
+            let _ = down.complete(Task::ContentIngest, &req());
+        });
+        let s = rec2.snapshot();
+        let m = s.stage(Stage::Model).expect("the attempt was timed");
+        assert_eq!((m.units, m.ops), (0, 1));
     }
 
     // -- routing -------------------------------------------------------------

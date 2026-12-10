@@ -312,7 +312,7 @@ impl Ingestor<'_> {
             .with_system(&template.system)
             .with_max_output(self.opts.output_budget(&caps));
         request.temperature = self.opts.temperature;
-        let completion = provider.complete(&request)?;
+        let completion = smysl_provider::complete(provider, &request)?;
         report.usage = completion.usage;
 
         let text = crate::prompt::strip_echo(&completion.text);

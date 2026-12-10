@@ -2313,3 +2313,53 @@ fn spans_and_refs_point_back_into_the_text() {
         .collect();
     assert_eq!(named, vec![("e/a", a), ("c/b", b), ("e/a", a)]);
 }
+
+/// A label may contain `--` (`ident` allows any run of `-`), and `@rel` writes it before the
+/// arrow. The parser took the first `--` for the arrow, so `c/a--b --rebuts--> c/x` read back as
+/// `c/a` with a kind `b --rebuts`, and the edge was lost. Found by the `surface` fuzz target.
+#[test]
+fn a_label_with_a_double_hyphen_survives_an_edge() {
+    let src = r#"@doc smysl/0.1 {
+  intent: triage
+  lang: en
+  roots: [c/cause]
+}
+
+@evidence e/x { status: measured, source: { kind: file, ref: "deploy/manifest", captured: 2026-07-22 } }
+~ Retries rose eleven-fold.
+
+@claim c/cause { status: inferred, grounds: [e/x] }
+~ The timeout regressed.
+
+@claim c/not--culprit { status: derived, grounds: [e/x] }
+~ Retries came first.
+
+@rel c/not--culprit --rebuts--> c/cause { weight: 0.6 }
+"#;
+    let first = parse_surface(src).expect("parses");
+    assert!(first.diagnostics.is_empty(), "{:?}", first.diagnostics);
+    assert_eq!(
+        first
+            .records
+            .iter()
+            .filter(|r| matches!(r, Record::Relation(_)))
+            .count(),
+        1
+    );
+    let text = write_surface(
+        first.view.as_ref(),
+        &first.records,
+        &WriteContext::from_labels(&first.labels),
+    );
+    let again = parse_surface(&text).expect("re-parses");
+    assert!(again.diagnostics.is_empty(), "{:?}", again.diagnostics);
+    assert_eq!(again.records, first.records);
+
+    // An unspaced edge still reads with the first `--` as the arrow.
+    let tight = src.replace(
+        "@rel c/not--culprit --rebuts--> c/cause",
+        "@rel c/cause--rebuts-->c/not--culprit",
+    );
+    let t = parse_surface(&tight).expect("parses");
+    assert!(t.diagnostics.is_empty(), "{:?}", t.diagnostics);
+}

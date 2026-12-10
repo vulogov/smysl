@@ -594,9 +594,11 @@ pub fn verify(units: &[UnitCore], source: &str) -> Vec<Diagnostic> {
 /// changing what a caller of [`verify`] gets. The diagnostics are the same two codes either way:
 /// the comparison form decides which quotes reach them, not what they say.
 pub fn verify_with(n: Normaliser, units: &[UnitCore], source: &str) -> Vec<Diagnostic> {
+    let _op = crate::perf::span(crate::perf::Stage::LedgerQuote);
     let mut out = Vec::new();
     for u in units {
         let Some(q) = quote_of(u) else { continue };
+        crate::perf::done(crate::perf::Stage::LedgerQuote, 1, q.len() as u64);
         let uid = canonical_uid(u);
         match support_with(n, &q, source) {
             Support::Present => {}

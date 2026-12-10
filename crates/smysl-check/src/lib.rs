@@ -308,6 +308,8 @@ pub(crate) fn widest(distinct: &[GranularityProfile]) -> GranularityProfile {
 ///
 /// Never short-circuits: every requested pass runs, whatever the earlier ones found.
 pub fn check(store: &(impl StoreRead + ?Sized), opts: CheckOptions) -> Report {
+    let _op = smysl_core::perf::span(smysl_core::perf::Stage::Check);
+    smysl_core::perf::done(smysl_core::perf::Stage::Check, store.unit_count() as u64, 0);
     let granularity = effective_granularity(|| store_granularity(store), &opts);
     let mut report = Report::new();
     run_passes(store, passes::Scope::All, &opts, &granularity, &mut report);

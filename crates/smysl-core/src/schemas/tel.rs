@@ -545,15 +545,28 @@ impl std::error::Error for TelError {}
 /// A gist cut at [`GIST_CHARS`], ending in an ellipsis when it was cut: an entity-like unit's
 /// key, or a change unit's `op` and pointer. Deterministic, so a cut gist is still a function of
 /// what it was cut from, and the whole text is always elsewhere in the unit.
+///
+/// The cut is also at 120 bytes of UTF-8, so that a gist in a script of two or three bytes a
+/// character, such as the Chinese in Train-Ticket's logs, fits the same 30 tokens under
+/// `smysl/utf8-div4` (`ceil(bytes / 4)`). An ASCII gist is cut at characters alone.
 pub fn gist_of(text: &str) -> String {
-    if text.chars().count() <= GIST_CHARS {
-        text.to_string()
-    } else {
-        let mut g: String = text.chars().take(GIST_CHARS - 1).collect();
-        g.push('…');
-        g
+    if text.chars().count() <= GIST_CHARS && text.len() <= GIST_BYTES {
+        return text.to_string();
     }
+    let room = GIST_BYTES - '…'.len_utf8();
+    let mut g = String::new();
+    for c in text.chars().take(GIST_CHARS - 1) {
+        if g.len() + c.len_utf8() > room {
+            break;
+        }
+        g.push(c);
+    }
+    g.push('…');
+    g
 }
+
+/// The longest gist [`gist_of`] gives, in UTF-8 bytes: 30 tokens under `smysl/utf8-div4`.
+const GIST_BYTES: usize = 120;
 
 fn payload(entries: &[(&str, &str)]) -> Vec<u8> {
     let span = crate::diag::Span::new(0, 0);
@@ -1232,8 +1245,10 @@ pub fn rule_tq_violations(
     if hypothesis.schema.as_str() != HYPOTHESIS {
         return Vec::new();
     }
+    let _op = crate::perf::span(crate::perf::Stage::LedgerQuote);
     let mut out = Vec::new();
     for q in quotes_of(hypothesis) {
+        crate::perf::done(crate::perf::Stage::LedgerQuote, 1, q.len() as u64);
         let why = match parse_quote(&q) {
             Err(e) => Some(e),
             Ok(p) if !hypothesis.grounds.contains(&p.unit) => {
@@ -2338,6 +2353,20 @@ mod tests {
             crate::canonical_uid(&u),
             crate::canonical_uid(&series("otel", key).unwrap())
         );
+    }
+
+    /// A gist of three-byte characters is cut at 120 bytes, not at 64 characters, so that it
+    /// fits 30 tokens under `utf8-div4`; one that fits both bounds is whole.
+    #[test]
+    fn a_gist_in_a_wide_script_fits_thirty_tokens() {
+        let wide = format!("template {}", "订单".repeat(40));
+        let g = gist_of(&wide);
+        assert!(g.len() <= GIST_BYTES, "{} bytes", g.len());
+        assert!(crate::tokens(&g) <= 30, "{}", crate::tokens(&g));
+        assert!(g.ends_with('…') && wide.starts_with(g.trim_end_matches('…')));
+        assert_eq!(gist_of("template 订单"), "template 订单");
+        let ascii = "x".repeat(100);
+        assert_eq!(gist_of(&ascii).chars().count(), GIST_CHARS);
     }
 
     #[test]

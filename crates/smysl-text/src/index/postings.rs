@@ -156,9 +156,11 @@ pub fn rebuild(
 ) -> Table {
     let store = lib.store();
     let mut out = Table::new();
+    let mut m = Metered::start();
     for (uid, _) in store.units() {
-        index_one(store, manifests, by_part, &mut out, uid);
+        m.add(index_one(store, manifests, by_part, &mut out, uid));
     }
+    m.end();
     out
 }
 
@@ -172,9 +174,11 @@ pub fn rebuild_over<'u>(
 ) -> Table {
     let store = lib.store();
     let mut out = Table::new();
+    let mut m = Metered::start();
     for uid in uids {
-        index_one(store, manifests, by_part, &mut out, uid);
+        m.add(index_one(store, manifests, by_part, &mut out, uid));
     }
+    m.end();
     out
 }
 
@@ -231,37 +235,66 @@ pub fn on_append(
     records: &[Record],
 ) {
     let store = lib.store();
+    let mut metered = Metered::start();
     for record in records {
         match record {
             Record::Unit(core) => {
                 let uid = smysl_core::canonical_uid(core);
                 forget(table, &uid);
-                index_one(store, manifests, by_part, table, &uid);
+                metered.add(index_one(store, manifests, by_part, table, &uid));
             }
             Record::Manifest(m) => {
                 for entry in &m.parts {
                     for uid in store.units_with_tid(&entry.tid) {
                         forget(table, &uid);
-                        index_one(store, manifests, by_part, table, &uid);
+                        metered.add(index_one(store, manifests, by_part, table, &uid));
                     }
                 }
             }
             _ => {}
         }
     }
+    metered.end();
     table.retain(|_, row| row.docs() > 0);
 }
 
-/// Analyse one unit into its partition.
+/// One build of the table, metered as `index` (RFC SMYSL-11 §3): tokens indexed, from the
+/// units' text, counted once at the end rather than per unit.
+struct Metered {
+    _op: smysl_core::perf::Span,
+    tokens: u64,
+    bytes: u64,
+}
+
+impl Metered {
+    fn start() -> Metered {
+        Metered {
+            _op: smysl_core::perf::span(smysl_core::perf::Stage::Index),
+            tokens: 0,
+            bytes: 0,
+        }
+    }
+
+    fn add(&mut self, (tokens, bytes): (u64, u64)) {
+        self.tokens += tokens;
+        self.bytes += bytes;
+    }
+
+    fn end(self) {
+        smysl_core::perf::done(smysl_core::perf::Stage::Index, self.tokens, self.bytes);
+    }
+}
+
+/// Analyse one unit into its partition: the tokens indexed and the text's bytes.
 fn index_one(
     store: &Store,
     manifests: &BTreeMap<Mid, ManifestRow>,
     by_part: &BTreeMap<Tid, Vec<Mid>>,
     table: &mut Table,
     uid: &Uid,
-) {
+) -> (u64, u64) {
     let Some(text) = smysl_retrieve::postings::document_text(store, uid) else {
-        return;
+        return (0, 0);
     };
     let partition = partition_of(store, manifests, by_part, uid);
     let chain = partition.chain();
@@ -270,6 +303,7 @@ fn index_one(
         .entry(partition)
         .or_insert_with(|| MemPostings::new(&chain))
         .add(*uid, &terms);
+    (terms.len() as u64, text.len() as u64)
 }
 
 /// Drop a uid from whichever partition holds it.

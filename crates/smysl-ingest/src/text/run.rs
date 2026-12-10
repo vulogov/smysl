@@ -686,7 +686,7 @@ impl Ingestor<'_> {
             .with_max_output(self.opts.output_budget(&caps));
         request.temperature = self.opts.temperature;
 
-        match provider.complete(&request) {
+        match smysl_provider::complete(provider, &request) {
             Ok(c) => {
                 usage.input_tokens += c.usage.input_tokens;
                 usage.output_tokens += c.usage.output_tokens;

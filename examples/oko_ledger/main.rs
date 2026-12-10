@@ -42,7 +42,8 @@
 //!
 //! Each operation is staged with `prepare_checked`, against the store's kept check (AC-8, RFC
 //! SMYSL-3 §17.1). `--verify` also checks it in full and asserts the two agree; the oracle's time
-//! is not counted.
+//! is not counted. `--observe` runs it all under a `smysl::perf::Recorder` (RFC SMYSL-11) and
+//! prints what each stage reported: units, ops and latency.
 //!
 //! **Checks at the end:** the library is reopened, `smysl check` runs over it, every
 //! fabricated quote is a `SMY-W606` and nothing else is, and one investigation's report (§11.2,
@@ -108,6 +109,9 @@ fn args() -> Args {
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
+        if flag == "--observe" {
+            continue;
+        }
         if flag == "--verify" {
             a.verify = true;
             continue;
@@ -250,6 +254,30 @@ fn pct(v: &[u128], p: f64) -> u128 {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--observe") {
+        let rec = std::sync::Arc::new(smysl::perf::Recorder::new(smysl::perf::monotonic()));
+        let ok = smysl::perf::observe(rec.clone(), run);
+        for s in rec
+            .snapshot()
+            .stages
+            .iter()
+            .filter(|s| s.ops > 0 || s.units > 0)
+        {
+            println!(
+                "perf    {:<12} {:>9} units {:>7} ops, p50 {:>8} ns p99 {:>9} ns",
+                s.stage.name(),
+                s.units,
+                s.ops,
+                s.latency_all.p50_ns,
+                s.latency_all.p99_ns
+            );
+        }
+        std::process::exit(i32::from(!ok));
+    }
+    std::process::exit(i32::from(!run()));
+}
+
+fn run() -> bool {
     let a = args();
     let root = a.dir.join(&a.rotation);
     let _ = std::fs::remove_dir_all(&a.dir);
@@ -638,7 +666,7 @@ fn main() {
             "FAILED"
         }
     );
-    std::process::exit(if ok { 0 } else { 1 });
+    ok
 }
 
 /// GE-I1's driver and follower in a substrate of their own, with their instruments and lineage,

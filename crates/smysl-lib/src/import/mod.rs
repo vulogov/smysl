@@ -285,8 +285,17 @@ pub fn import(
     inputs: &[Input],
     opts: &ImportOptions,
 ) -> Result<ImportReport, LibError> {
+    // Metered as `ingest.lib` (RFC SMYSL-11 §3): files imported, and their bytes, counted once
+    // they are decoded; the span holds the classification's check (`check`) and the appends.
+    use smysl_core::perf::{done, span, Stage};
+    let _op = span(Stage::IngestLib);
     let mut report = Report::new();
     let (pieces, default_name) = decode::read(inputs, &mut report)?;
+    done(
+        Stage::IngestLib,
+        pieces.len() as u64,
+        pieces.iter().map(|p| p.bytes.len() as u64).sum(),
+    );
     let name = match &opts.name {
         Some(n) => check_name(n)?,
         None => default_name,

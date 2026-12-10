@@ -134,6 +134,14 @@ pub fn items_by_id(items: &str) -> Result<BTreeMap<String, Item>, ReadError> {
 /// Read `history` (one or more `history.get` responses) against `items` (`item.get` with
 /// `selectHosts: ["host"]`), both from an API of `api_version`.
 pub fn read(history: &str, items: &str, api_version: &str) -> Result<HistoryRead, ReadError> {
+    super::metered(
+        history.len() + items.len(),
+        |r: &HistoryRead| r.items.iter().map(|i| i.rows.len()).sum::<usize>() + r.not_numeric,
+        || read_unmetered(history, items, api_version),
+    )
+}
+
+fn read_unmetered(history: &str, items: &str, api_version: &str) -> Result<HistoryRead, ReadError> {
     require_version(api_version)?;
     let by_id = items_by_id(items)?;
 
@@ -248,6 +256,18 @@ pub const TREND_MS: u64 = 3_600_000;
 /// `api_version` (RFC SMYSL-3 §20.1). A trend is Zabbix's aggregate of an hour, not samples:
 /// it becomes a `cited` platform window, never substrate.
 pub fn read_trends(trends: &str, items: &str, api_version: &str) -> Result<TrendsRead, ReadError> {
+    super::metered(
+        trends.len() + items.len(),
+        |r: &TrendsRead| r.items.iter().map(|i| i.rows.len()).sum::<usize>() + r.not_numeric,
+        || read_trends_unmetered(trends, items, api_version),
+    )
+}
+
+fn read_trends_unmetered(
+    trends: &str,
+    items: &str,
+    api_version: &str,
+) -> Result<TrendsRead, ReadError> {
     require_version(api_version)?;
     let by_id = items_by_id(items)?;
     let mut out = TrendsRead::default();

@@ -1127,3 +1127,32 @@ fn the_check_fixtures_are_current_and_derive_what_they_pin() {
     let on_disk = std::fs::read_to_string(&expected).expect("fixtures/tel/check/expected.tsv");
     assert_eq!(on_disk, tsv, "SMYSL_BLESS=1 rewrites expected.tsv");
 }
+
+/// RFC SMYSL-11 PF-4, as PF-P1 tests it: a meter observing the work changes no byte of what
+/// the work derives. Each case is appended, checked and read by rule TQ twice, once
+/// observed, and the rows are compared; the meter must also have heard every stage.
+#[test]
+fn a_meter_changes_nothing_the_check_derives() {
+    use smysl_core::perf::{observe, Recorder, Stage};
+    use std::sync::Arc;
+    let run = |name: &str| {
+        let c = build(name);
+        let mut store = Store::new();
+        store.append(&c.records).expect("append");
+        let records: Vec<Record> = c.records.clone();
+        (derive(name, records, &c.labels), store.unit_count())
+    };
+    let rec = Arc::new(Recorder::new(Box::new(|| 0)));
+    for name in ["clean", "tw", "tq", "rivals"] {
+        let plain = run(name);
+        let observed = observe(rec.clone(), || run(name));
+        assert_eq!(plain, observed, "{name}");
+    }
+    let s = rec.snapshot();
+    for stage in [Stage::Append, Stage::Check, Stage::LedgerQuote] {
+        assert!(
+            s.stage(stage).is_some_and(|x| x.units > 0),
+            "{stage:?}: {s:?}"
+        );
+    }
+}

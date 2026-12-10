@@ -7,6 +7,396 @@ and the facade asserts the two are independent.
 
 ---
 
+## 1.22.0 — 2026-12-10
+
+Two RFCs, both built in full, and a follow-up to a third. GE-M7 has run (RFC SMYSL-10), from
+RCAEval replay to a Train-Ticket deployment of its own, and smysl now measures its own speed
+(RFC SMYSL-11). One crate is new, `smysl-bench`, behind the facade's `bench` feature. The wire
+format did not change, the registry is 176, and `smysl/1.0` holds.
+
+**GE-M7: an agent with a ledger (RFC SMYSL-10, M7-P1 to M7-P5).** On RCAEval replay with a local
+model, the ledger and rule TQ's feedback lower the share of fabricated claims: 1.2 % against
+4.1 % pooled over the 264 cases not used to freeze the prompt (−0.029 [−0.055, −0.008]), so
+SMYSL-3 §26's stop condition does not fire. The held-out run alone did not replicate it, and on
+Claude Haiku 5.5 the sign is the same and the interval reaches 0. Every `SMY-W606` raised was a
+real fabrication. On Train-Ticket, deployed locally with faults injected and 90 cases captured,
+the change data finds the root: first in 49 of 60 change-caused cases with the `changes` tool, in
+1 without. The ledger does not help name the causal change (43 of 60, against 50 without), so
+D-T12 is closed as not supported.
+
+**Performance, measured (RFC SMYSL-11, PF-P1 to PF-P5).** `smysl::perf` meters every stage as it
+runs, and a build that installs no probe gives the same bytes. `--perf` prints the stages a
+command ran; a program can serve them as Prometheus text or keep them as smysl telemetry.
+`smysl bench` times ten seeded workloads stage by stage, refuses a debug build, compares a run
+`--against` a baseline and sizes a deployment with `--estimate`. Its rates repeat within 2.6 %
+over three days (PF-2), and the first baseline is in `Documentation/perf/`. In an agent's loop,
+the ledger adds 5.8 ms a tool call, once a commit's check is kept rather than redone over the
+whole store.
+
+**Episode similarity (SMYSL-9 R3-A).** `min=N` reads a template seen fewer than `N` times as
+absent: on Sock Shop, recurrence recall@5 rises from 0.24 to 0.56. On Train Ticket the new
+templates are request payloads printed whole, different in every window, and no template reading
+tried beats none, so that is the advice for such a system.
+
+**Still open.** Helix, VS Code and Zed recipes for the language server are read, not run. GE-M7's
+held-out replication (G-9) failed, and on a hosted model it is undecided. The real-data runs
+(GE-M1 on a cluster observed for seven days, the Zabbix fixtures, GE-M2 and GE-M5 on
+DeathStarBench at production-like load), calibration on a production system, OKO's own ledger,
+and the rest 1.21 listed did not move.
+
+### `smysl bench --against` and `--estimate` (RFC SMYSL-11 PF-P5)
+
+- **`--against FILE`** compares the run with a baseline from this machine and flags each stage
+  whose rate fell by more than 10 % and by more than three times the larger CV. A flag is
+  reported, not a failure. A baseline from another machine or build profile is refused before
+  anything runs; a workload whose digest changed is named and not compared.
+- **`--estimate FILE`** sizes a deployment: from each stage's arrival rate (`N/s`, `N/min`, `N/h`
+  or `N/d`), how much of one core it needs at the run's rates, and which stage dominates.
+  First-order, and it says so.
+- **`--from FILE`** uses a saved result for either, without running the workloads. With `--json`,
+  `against` and `estimate` are keys beside the result's own.
+- **`measure` gives T6 three texts**, W-D's first book in each script, at every size. T6
+  compares every pair of texts, so over all of W-D's books at `--size l` (about 48, 1,128 pairs)
+  it took about an hour a run; `measure` at `l` now takes 18.5 minutes over its six passes. The
+  other measures keep the whole corpus. `measure`'s rates are not comparable with earlier ones.
+- **GE-M7's harness times each tool call** (§4.7), the model's request apart. Each run in
+  `runs.jsonl` now carries `tools` (each executed call and its nanoseconds), `model_ns`,
+  `setup_ns` (opening the ledger, (b) and (d) only) and `stages`, what smysl's meter heard during
+  the calls. `ge_m7 steps --runs FILE` reads them: per arm and per tool, and each arm's tool time
+  a step against (a)'s, paired by case. M7-P5c's runs carry none and are skipped; nothing scored
+  changes.
+- **What smysl adds to an agent step: 7.6 ms.** Ten of M7-P5c's cases, arms (a) and (b), on a
+  local `qwen2.5:14b-instruct`: paired by case, the ledger adds 5.4 to 11.3 ms a tool call, most
+  of it staging the result (3.5 ms), and of that the check the staging runs (3.2 ms). A step's
+  model request takes seconds.
+- **`smysl bench`'s `ledger` reports `ledger.commit`**: a ledger step committed as an agent
+  commits it, staged against the store's kept check (AC-8), appended, the check advanced.
+  0.037 to 0.045 ms a commit from `s` to `l`, flat while the store grows a hundredfold.
+  `ledger.step` and the workload's digest are unchanged.
+- **GE-M7's harness keeps its ledger's check.** Each commit was checked against the whole
+  store, about 1 µs a unit already in it (57 ms a commit at 36,000 units). It is staged with
+  `prepare_checked` now, as OKO's ledger example is; the reports are the same. The overhead per
+  agent step falls from 7.6 to 5.8 ms.
+- **READINESS §6 amended.** Each release cut runs `smysl bench --size l` against the previous
+  baseline and commits the new one; the scaling tests stay for a curve's shape.
+- **The first baseline**, `Documentation/perf/1.22.0-macos-aarch64-apple-m5-pro-18c-24gib.json`
+  (`--size l`, Apple M5 Pro, one core). Headline rates a second: `ledger.step` 101,157;
+  `ledger.commit` 24,231 (0.041 ms); `check` 942,818 units (107 ms over 100,000 claims); `pack`
+  6.59; `tel` 84,931 records; `text` 678 parts; `doc` 14,705 units; `lib` 128 files; `query` 3.97
+  (p50 117 ms); `measure` 0.038; `sign+verify` 32,547 records. Every CV is under 6 %. There is no
+  earlier baseline to compare with; 1.23's cut compares against this one. A first run on a busy
+  machine was up to 20 % slower and nothing flagged it, so a cut's run waits for a quiet machine.
+- **PF-2 met: `smysl bench`'s rates repeat.** Three runs of `--size m` a day apart on one
+  machine and binary: every digest the same, every headline rate within 2.6 % (CV) across the
+  runs, every other stage within 5.1 % (`query`'s `pack`). The gates ask for 5 % and 10 %.
+
+### `--perf`, Prometheus text, telemetry of its own, and the `model` stage (RFC SMYSL-11 PF-P4)
+
+- **`--perf` on every command.** When the command ends, each stage that did anything is printed
+  to stderr: units, bytes, operations, the stage's own rate, and p50, p90, p99 and maximum
+  latency. `--perf=json` prints one object, schema `smysl-perf/1`. Stdout is byte-equal with and
+  without it, and `cargo xtask determinism` now checks that for every operation it registers: the
+  second pass in each environment runs with `--perf` (PF-4).
+- **`Snapshot::to_prometheus()`**: the text exposition format, for a program to serve from an
+  endpoint of its own. smysl opens no socket.
+- **`smysl::perf::to_series`** (with `tel`): a snapshot as `prom` series, read and recorded as
+  `smysl tel read` records a scrape, so a program can keep its own performance as smysl telemetry.
+  `Unrecorded` is the history of its first scrape.
+- **The `model` stage.** `smysl_provider::complete` times every model call where it is made: each
+  attempt an operation, each call that reached a provider a unit. Model time is never inside
+  another stage's.
+- `ingest`'s spinner shows its stage's rate over the last 10 s, and `lib import` gains a spinner
+  that does too.
+- `Stage::unit()`: a stage's unit of work, singular. A percentile is capped at the stage's longest
+  operation: one could be reported above it, as the top of its histogram bucket.
+
+### Fixed: an edge from a label with `--` in it
+
+- **`@rel` read the first `--` as the arrow.** A label may contain `--` (`ident` allows any run
+  of `-`), so `@rel c/not--culprit --rebuts--> c/cause` named `c/not` with a kind
+  `culprit --rebuts`, did not resolve, and the edge was lost on a round trip. The arrow is now
+  the first `--` after whitespace, the way `write_surface` spells every edge, and the first `--`
+  only when the edge is written without spaces. `@withdraw` and `@resolve` name edges the same
+  way. Found by the `surface` fuzz target in CI.
+
+### Every stage measured, and `smysl bench`'s workloads (RFC SMYSL-11 PF-P3)
+
+- **Call sites for every stage but `model`.** The telemetry readers (`ingest.tel`),
+  `Library::add` and `append` (`ingest.text`), staging and CSV import (`ingest.doc`), `lib
+  import` (`ingest.lib`), the postings builders (`index`), `exec::run` (`query`), `pack`, each
+  measure's run (`measure`), and `sign_record` and signature checks (`sign`, `verify`) report to a
+  scope's meter. Each counts once, where the work is done.
+- **Seven new workloads**: `tel` on W-T, a telemetry incident around an injected fault (OTLP
+  spans, journald logs, Prometheus scrapes, Kubernetes snapshots); `text` on W-D, generated
+  books in three scripts with Zipf word frequencies, and W-C, a Telegram chat; `doc`; `lib` on
+  W-L, small documents including one another; `query` on W-Q, a hundred queries over a store and
+  a library, with p50, p90 and p99 latency; `measure`, the text measures; and `sign`. Each reports
+  its headline and every stage it did work in, with latency percentiles.
+- The library workloads keep their libraries in a temporary directory the command removes; the
+  bench crate itself still touches no file. W-C's chat reader needs `serde_json`, so it is behind
+  `smysl-bench`'s `chat` feature, which `bench` turns on.
+- `smysl-bench/1` reports a run's set, size and bytes (`set`, `items`, `item`, `bytes`) in place
+  of `claims` and `units`, and per stage `p50_ns`, `p90_ns` and `p99_ns`. `bench::run` returns a
+  `Result`: a library workload with no scratch directory is refused. Neither has been released.
+- `smysl_tel::readers::otlp::Export::records`: how many samples an export holds, without
+  listing them.
+- **Fixed: W-Q failed at `--size m`.** Its packs took a whole find, whose claims oblige more than
+  the smallest budget, 500 tokens, once the store is large; `pack` declined and the bench
+  panicked. Each pack now bounds its find with `limit 5`, and the set runs at s, m and l. The
+  queries are checked once, untimed, before the passes, so a query that fails is an error
+  `smysl bench` reports. Found by PF-2's first run; W-Q's digest changes.
+- Rates under 100 a second print to three significant digits: `measure` at `--size m`, about
+  0.11 a second, printed `0/s`. Durations of 10 s or more print in seconds. The JSON is
+  unchanged.
+
+### `smysl bench`: rates per stage on seeded workloads (RFC SMYSL-11 PF-P2)
+
+- **`smysl bench`** times the ledger step, `check` and `pack` on W-S, a seeded store, and
+  reports a rate per stage: the median of `--repeats` passes after an untimed one, with its
+  spread, the workload's digest and the machine's fingerprint (CPU, cores, memory, OS, compiler,
+  commit, features, profile). `--json` prints it as `smysl-bench/1`, `--out FILE` writes it, and
+  a debug build refuses. On the development machine (M5 Pro) the ledger step, a hypothesis with
+  two numeric quotes built, appended and verified by rule TQ, runs at 116,000 a second at
+  10,000 claims, and 102,000 at 100,000.
+- **`smysl-bench`**, a pure crate reached as `smysl::bench`: the clock is passed in, as a
+  `Recorder`'s is, and `check-purity` bans one in its source. The `check` and `pack` scaling tests
+  now time the same W-S, and `pack`'s ladder reaches 16,000 units.
+- **`Recorder` keeps busy time** per stage (`StageStats::busy_ns`), so a part of the ledger step
+  has a rate of its own; `ledger.claim` gains a span.
+- **Per-thread counters.** A `Recorder` now counts on each thread into a buffer of its own,
+  with no lock, flushed every eighth of a second, as an `observe` scope ends and on that
+  thread's snapshot; a count inside an operation reuses the thread's last clock reading. A
+  snapshot from another thread mid-run may lag by an eighth of a second, and is exact once the
+  scope ends. `Meter` gains `flush()`, with a default that does nothing, and `observe` calls it.
+  Observing the ledger step now costs 1.4 to 1.9 % (was 2.8 to 3.2 %), within PF-3's 2 %.
+- **Every PF-P2 gate met.** Unobserved, the ledger step is within the noise of the commit
+  before the call sites (−1.0 %, 95 % interval −1.7 to +0.3 %: PF-3's second half). A live
+  program's 10 s rate is within 2 % of the bench's (PF-5, reworded: the program does only the
+  measured work, its store copies on other threads; it read 6 to 7 % low when it copied on
+  the observed one). Per-doubling ratios agree with the scaling tests within 4 % at all 8
+  points (PF-6), now that those tests time each size over 50 ms of warm calls, not one cold
+  call. RFC SMYSL-11 A1 has the numbers.
+- `bench-smoke`, a CI job, runs `--size s` on Linux, macOS and Windows: about 2 s on each,
+  with one digest per workload on all three (PF-1 and PF-7 met).
+
+### `smysl::perf`: live performance data (RFC SMYSL-11 PF-P1)
+
+- **A meter for a scope.** `perf::observe(meter, || …)` installs a `Meter` for one closure on
+  one thread, and the library reports to it as it works: `append`, `check`, a ledger claim and
+  each quote rule TQ verifies, with units and bytes, and spans for latency. Nothing is global
+  (A2). Without `observe`, nothing is recorded, and the cost is one thread-local read.
+- **`perf::Recorder`**, a ready `Meter`: per stage, totals, ops in flight, rates over 1, 10
+  and 60 s windows, and p50, p90 and p99 latency from histograms of 4 buckets an octave (within
+  25 %). `snapshot()` can be read from another thread while the work runs. The clock is passed
+  in, so the pure crates stay clock-free; `perf::monotonic()` is the facade's.
+- **A meter changes nothing a check derives** (PF-4): the TEL fixture's rules give the same
+  findings with and without one.
+- **RFC SMYSL-11 drafted and read (R1).** 15 stages are named, covering ingest of telemetry,
+  text, documents and libraries, the index, the ledger, check, query, pack, measure, sign,
+  verify and the model. The headline rate is the ledger step: a hypothesis with two numeric
+  quotes, appended and verified. `smysl bench` follows in PF-P2, and its workloads beyond the
+  store (telemetry, a book, a chat, a library, queries) in PF-P3.
+
+### Episode similarity: `min=`, and Train Ticket's cause (RFC SMYSL-9 R3-A)
+
+- **`min=N`**, a `tel/minhash/2` key: a template counted fewer than `N` times in its window is
+  read as absent, as a feature and as a reference. `similar::Recipe::with_min`. At 1 it is not
+  written, so every 1.21 `/2` recipe keeps its text and its signatures. `templates=novel&min=2`
+  is what 1.21's after-the-run diagnosis tested: on RCAEval RE2-SS recurrence recall@5 goes
+  from 0.239 to 0.556 (MinHash), its no-templates figure. `examples/ge_m8_rcaeval` reads it
+  in place of `--drop-singletons`.
+- **Why Train Ticket stays below.** Its faulty windows' new templates are request payloads,
+  Java objects printed whole (median 568 tokens), different in every window: 94 % of its
+  template features are in one incident only, and 11 of 90 repetition pairs share any template.
+  They dilute the features that recur, so no templates (0.411 exact Jaccard) beats every
+  template reading tried: `min=2` 0.328, dates masked 0.328, digits masked 0.261, a length cap
+  0.361–0.372. None of those masks ships; the advice is no templates for such a system.
+- **RFC SMYSL-10 drafted:** GE-M7 in two stages, M7-R on RCAEval replay with local models,
+  needing no testbed, and M7-T on a Train-Ticket deployment, gated on a cluster. Gates
+  pre-registered, nothing built. R1 read it against the code: an exact window has no quantile
+  (they are the sketched window's, `derived`), BARO's defaults are not GE-I3's windows, there is
+  no per-operation trace unit, `Request` has no seed, and the agent, not the harness, has to
+  write each quote or rule TQ measures nothing. Each is fixed in the text, and all seven
+  questions are settled; no API change is needed.
+
+### GE-M7's harness (RFC SMYSL-10 M7-P1)
+
+- **`examples/ge_m7`**: RCAEval RE2 cases loaded into an in-memory substrate, services renamed
+  `svc-NN`, the tools, the agent loop over `smysl-provider`, the four arms, an oracle that
+  recomputes every quote from the raw files, and scoring. `run` drives a model over a case list;
+  `check-data` runs every tool on every case and fails on a root-cause name in any result;
+  `sample` lists the 90 scored cases and the 6 pilot cases (`fixtures/ge_m7/`). A scripted agent
+  checks the oracle, rule TQ and the scores without a model or the data.
+- **Leakage needs a check independent of the renaming.** The first scan found nothing because it
+  tested the renaming's own list; Sock Shop's logs say `cart` and `CartsController`, Online
+  Boutique's `ListRecommendations`. The rule now covers singular and plural forms and camelCase
+  segments, and the scan also lists every token holding a root's stem. On 270 cases: 0 leaks,
+  and `username`-like words left on purpose.
+- **Fixed: the Ollama mapping sent JSON schemas with their properties sorted.** It parsed the
+  schema into a `serde_json::Value` and sent that, so properties arrived alphabetised, and
+  Ollama's grammar writes them in the order given. A step schema whose branches each began with
+  `thought` came out with `thought` first in only one branch, and the model could answer only
+  that branch, 25 times running. The schema text is now sent as the caller wrote it.
+- **Smoke run.** One Sock Shop case on `qwen2.5:14b-instruct`, all four arms: each answered, no
+  protocol failure, no fabricated quote.
+- **The pilot (M7-P2) and the freeze.** Six cases, every arm: no protocol failure in 18 agent
+  runs; BARO alone (c) and with the ledger (d) put the root cause first in half the cases, the
+  agent alone (a) and with the ledger (b) in none. It found two harness faults: every prompt
+  example named `svc-07`, and the model opened with it, and the oracle counted lines the file
+  repeats, which the substrate stores once. Both are fixed. No arm fabricated a quote, 0 of 54,
+  so G-1 may be untestable on this model; that reading is pre-registered (A2-4) before M7-P3
+  runs. Prompt, schema, budget, caps and model are frozen, with a 30-case repeat set for G-5.
+- **GE-M7 on RCAEval (M7-P3): §11 stands.** 90 cases, four arms, `qwen2.5:14b-instruct`. With the
+  ledger and rule TQ's feedback (b), 1.5 % of claims reaching an answer are fabricated, against
+  4.8 % for the agent alone (a): −0.033, 95 % [−0.070, −0.0005], so SMYSL-3 §26's stop condition
+  does not fire, by a narrow margin. Every `SMY-W606` raised was a real fabrication, and none was
+  missed. The ledger with BARO's ranking (d) puts the root cause first more often than BARO alone
+  (0.411 against 0.322) but answers with about two services, so it trails BARO at AC@3 (0.489
+  against 0.656): G-4 fails. Three reruns agreed, but only because they replayed one order
+  (A4-10). OQ-T1 is decided, one `consulted` per unit (median 20–50 per investigation). Scores
+  per case are in `fixtures/ge_m7/scores-m7p3.tsv`; RFC SMYSL-10 A3 has the rest.
+- **GE-M7's held-out run, pre-registered and frozen (RFC SMYSL-10 A4).** The 90 repetition-3
+  cases, which no phase has run (`held-out.txt`). A new arm (e) is (d)'s run with its answer
+  completed from BARO's ranking. A run that spends its budget gets one forced step whose only
+  branch is `answer`. Gates: G-4 again on (e), protocol failures at most 2 %, and G-1 replicated.
+  `run --shuffle SEED` orders the cases: a reply to a byte-identical request at temperature 0
+  depends on what the Ollama server ran before it, so M7-P3's identical reruns measured nothing,
+  and the repeat set now runs in three shuffled orders (G-10).
+- **GE-M7's held-out run (M7-P3H): G-1 does not replicate, so §11 is undecided on the local
+  model.** On the 90 repetition-3 cases, (b) fabricates 1.0 % of claims against (a)'s 4.9 %, the
+  same difference as M7-P3, but its interval reaches +0.007 (G-9 fails): (a)'s fabrications sit in
+  five cases. Pooled over both runs, after the fact, it is −0.036 [−0.073, −0.006]. M7-P4, on a
+  hosted model, is now the deciding reading. Completing (d)'s answer from BARO's ranking (e) keeps
+  its AC@1 lead and matches BARO at AC@3 (G-7 holds): G-4's failure was the short answer. The
+  forced answer leaves 2 protocol failures in 270 runs (G-8). Shuffled case orders change nothing
+  (G-10), which corrects A4's reading of the smoke. Scores per case in
+  `fixtures/ge_m7/scores-m7p3h.tsv`; RFC SMYSL-10 A5.
+- **GE-M7's last local reading and the hosted run, pre-registered and frozen (RFC SMYSL-10 A6).**
+  M7-P3R runs the 84 repetition-2 cases no scored phase has seen (`rep2.txt`). G-11 reads G-1
+  pooled over all 264 cases, and requires the 84 alone to agree in sign. The hosted M7-P4 runs
+  (a) and (b) on Claude Haiku 5.5, thinking off, in three sampled passes, reported apart as §6
+  says. A6 corrects A5, which had M7-P4 deciding §11.
+- **GE-M7's hosted provider and pilot (RFC SMYSL-10 A7).** `ge_m7 run --provider claude` (feature
+  `remote`) runs the agent on the Claude API through `curl`, with prompt caching, retries that are
+  not steps, and `--max-cost`. The step schema now reaches the API in the loop's order, with
+  `thought` first. A sorted body had made the model pick a tool before reasoning. The pilot
+  passes: 12 runs, no protocol failure, $0.04. The scored passes are frozen at about $1.85.
+- **GE-M7's repetition-2 run (M7-P3R): §11 stands on the local model, on the pooled reading.**
+  On the 84 repetition-2 cases, (b) fabricates 1.1 % of claims against (a)'s 2.4 %. Pooled over
+  all 264 RE2 cases not used to freeze the prompt, that is 1.2 % against 4.1 %: −0.029
+  [−0.055, −0.008]. Every repetition agrees in sign, so G-11 holds and §26's stop condition does
+  not fire. The held-out replication (G-9) still failed, and SMYSL-3 §26 says so beside the
+  result. G-12 holds, with 4 protocol failures in 252 runs. Completed from BARO's ranking, (e)
+  falls two cases short of BARO at AC@3 this time. Scores per case in
+  `fixtures/ge_m7/scores-m7p3r.tsv`; RFC SMYSL-10 A8.
+- **GE-M7 on Claude Haiku 5.5 (M7-P4): the same sign, undecided, reported apart.** Over three
+  sampled passes of the 90-case sample, (b) fabricates 2.1 % of claims against (a)'s 3.5 %, lower
+  in every pass. The interval, [−0.029, +0.0005], reaches 0 (H-1 fails). Answers vary between
+  passes more than the difference (H-3 fails). TQ's precision is 0.95, and it missed no
+  fabricated quote. Unlike on the local model, the ledger costs Haiku no accuracy: AC@1 is 0.456
+  against 0.430. The run cost $1.86. Scores per pass in `fixtures/ge_m7/scores-m7p4.tsv`; RFC
+  SMYSL-10 A9.
+- **GE-M7's testbed stage, pre-registered (RFC SMYSL-10 A10).** M7-P5 records Train-Ticket cases
+  live and scores them as replay with M7-R's harness, which gains a `changes` tool and an
+  answer's `change` field. There are 60 cases whose fault is one of the changes and 30
+  distractors whose changes are all benign. G-6 asks whether (b) names the causal change more
+  often than (a). G-13 makes sure it does not get there by blaming every change. M7-P5a deploys
+  locally on `kind` first.
+- **GE-M7's testbed, deployed locally and measured (RFC SMYSL-10 A11).** Train-Ticket v1.0.0
+  runs on `kind`, with all 50 pods Ready, but only after a set of listed departures: an arm64
+  JVM rebase, one replica each of MySQL and Nacos, and capped heaps. An hour of five users'
+  flows gave 26,431 requests, all but one returned 200, with no restarts, and reached 29 Java
+  services. The VM's spare memory fell to 269 MiB, against the 2 GB the exit asks for, before
+  any monitoring is installed. M7-P5a therefore stops for a decision; a cloud amd64 host of
+  about 60 h is priced at $30 to $55.
+- **GE-M7's testbed, trimmed and measured again (RFC SMYSL-10 A12).** With Nacos rebuilt for
+  arm64 and the Java heaps capped at 160 MiB, the same hour served 26,620 requests, all of them
+  200, with no restarts. The low point of spare memory rose from 269 MiB to 1,225 MiB, still
+  short of the 2 GB required and still falling at the end of the hour. Nacos accounts for the
+  saving. The heap cap saved almost nothing, because each JVM keeps more than 250 MiB outside
+  its heap. The next step is a decision: remove the 14 idle services, trim the JVMs outside the
+  heap, or move to a cloud host.
+- **GE-M7's testbed fits locally (RFC SMYSL-10 A13).** The memory each JVM kept outside its
+  heap was mostly glibc's malloc arenas. `MALLOC_ARENA_MAX=2` alone raises the low point of
+  spare memory from 1,225 MiB to 5,769 MiB, against the 2 GB the exit asks for. Latency stays
+  as before (p50 12 ms, p99 161 ms), and CPU rises 15 %. Two other trims were measured and not
+  adopted: C1-only compilation saves another 2.6 GB but slows the services, and a 32 MB code
+  cache leaves the C2 compiler recompiling all hour. Memory still falls slowly at the end of
+  the hour, so a longer soak with the capture stack installed is next.
+- **GE-M7's testbed, soaked for 4 hours with the capture stack (RFC SMYSL-10 A14).** Tracing
+  is the OpenTelemetry Java agent in 41 services, since v1.0.0 has no built-in tracing, and the
+  traces go to Jaeger in memory. Train-Ticket served all 104,157 requests with no restarts. But
+  Jaeger's store filled to 2.5 GB at its 30,000-trace cap, spare memory bottomed at 156 MiB, and
+  the kernel killed Jaeger at 3 h 54 min, so the exit fails again. p99 latency rose from 218 to
+  540 ms over the run. A rerun with the cap at 10,000 traces is next.
+- **GE-M7's testbed, soaked again with Jaeger capped at 10,000 traces (RFC SMYSL-10 A15).**
+  Nothing was killed, and all 104,475 requests returned 200. Jaeger held 1.0 GB, about 18.5
+  minutes of traces. Spare memory still fell below 2 GB at 54 minutes and ended at 1,198 MiB,
+  falling about 125 MiB an hour, because Train-Ticket grows along the same curve as in A14. p99
+  latency still doubled in the fourth hour with memory to spare, so the cause is the growing
+  tables, not the page cache. The stage stops for a decision: redeploy before every case, free
+  memory as well, or move to a cloud host.
+- **GE-M7's testbed: its first exit holds, with a deployment per case (RFC SMYSL-10 A16).** The
+  tracer now runs only the instrumentations that carry requests between services, to MySQL and
+  through RabbitMQ. Hibernate's and Spring Data's internal spans, 38 % of the total, are off,
+  and traces still join up across services. Jaeger is capped at 5,000 traces, about 11 minutes.
+  Over one hour of load, spare memory stayed above 2,926 MiB, against the 2 GB required, with
+  every request returning 200. Each case gets a fresh deployment, which adds about 9 h to the
+  scored capture. The fault trials are next.
+- **GE-M7's testbed: one fault trial for each type (RFC SMYSL-10 A17).** All 8 fault types were
+  injected once, on unscored cases, with Chaos Mesh for the CPU stress, network delay and packet
+  loss. By the rule fixed beforehand, all 8 are visible at their root service. But 24 of the 27
+  benign changes pass the same rule, because CPU and memory rise whenever a second pod runs.
+  Judged by latency, throughput and errors, 6 types are visible. The wrong DB port and the
+  broken readiness probe are not, because the old pod keeps serving. Spare memory fell below
+  2 GB in every case, to 1,316 MiB at the lowest. A case takes about 69 minutes and 753 MB,
+  about 103 h and 68 GB for 90 cases. The stage stops for a decision.
+- **GE-M7's testbed: the fault trials again, amended (RFC SMYSL-10 A18).** Visibility is now
+  judged on latency, throughput and errors only. Every rollout stops the old pod first, so a
+  fault that keeps the new pod from serving takes the service down. In the 8 trials again, all
+  8 fault types are visible, 7 from the fault's own minute. The readiness probe has no effect
+  on requests, because Nacos routes to pods whatever their readiness, so it is dropped: the 60
+  change-caused cases become 4 types × 15. Spare memory still fell below 2 GB in 7 of 8 cases, but nothing was killed
+  or evicted, so the bar becomes that, with at least 1 GB spare. gzip shrinks a case from about
+  700 MB to 101 MB, about 9.1 GB for 90 cases.
+- **GE-M7's testbed: the leakage check on the trial cases (RFC SMYSL-10 A19).** The harness now
+  reads the testbed's cases, gzip included, and turns the Kubernetes snapshots into change
+  units through `smysl::tel::snapshot`, for a `changes` tool whose results are anonymised like
+  the rest. Over the 8 trial cases no tool result names the root service, a fault type, or
+  Chaos Mesh, and no snapshot holds a Chaos Mesh object. Each change-caused case's own change is
+  among its 6 to 10 changes, named like any other. The agent is wired to the tool before the
+  pilot.
+- **GE-M7 read: the change data finds the root, and the ledger does not help name the cause
+  (RFC SMYSL-10 A21-3 to A21-6).** 360 runs, the 90 cases in four arms, with 1 protocol failure
+  in 270 agent runs. G-15 passes: with the `changes` tool the root came first in 49 of 60
+  change-caused cases, without it in 1 ((a) − (f) +0.80 [+0.68, +0.90]). G-6 fails: the ledger
+  arm named the causal change in 43 of 60, against 50 without the ledger (−0.12 [−0.23, 0.00]),
+  so D-T12 is closed as not supported. G-13's upper end lands on +0.10, not below it, at the
+  grain 30 cases allow. The ledger also costs accuracy on change-caused faults (−0.17 in AC@1),
+  and no agent arm put the root first in more than 4 of the 30 faults no change caused, where
+  BARO has it in its top 3 in 27. Rule TQ's 15 warnings were all real fabrications, but the
+  ledger arm's fabrication rate is not lower (+0.024 [−0.056, +0.102]). SMYSL-3 records the reading in
+  §26 and closes D-T12.
+- **GE-M7's testbed: the scored cases captured, and a cut that named the root (RFC SMYSL-10
+  A21).** All 90 cases are captured. Three whose load stopped at Train-Ticket's midnight were
+  captured again. The leakage check then found that the logs tool, cutting a long template,
+  could turn `order0_` into `order`, the name of the service at fault. The `changes` tool's
+  header said "in time order". Cuts now end at a token boundary, and the header says "earliest
+  first".
+- **GE-M7's testbed: the pilot, and the scored run frozen (RFC SMYSL-10 A20).** Six cases were
+  captured and run. At first the agent named the causal change in none of the change-caused
+  cases: it quoted a change's fields as numbers, and rule TQ's failure on them talked it out
+  of the right answer. One prompt sentence, saying that change ids go in a hypothesis's
+  grounds, and two scoring fixes later, it names the cause in 3 or 4 of 4. But arms (a) and (b)
+  choose alike, so G-6 is likely to read near 0. A new arm, (f), without the change tool, and
+  gate G-15 ask whether the change data helps at all. In the pilot, the root came first in all
+  4 change-caused cases with the tool, and in none without it. The 90 scored cases are fixed,
+  and the scored run is frozen.
+- **`gist_of` fits 30 tokens in any script.** A gist was cut at 64 characters, so one in
+  Chinese, at 3 bytes a character, could reach 32 tokens under `smysl/utf8-div4` and fail
+  `check` with `SMY-E022`. It is now also cut at 120 bytes. ASCII gists are unchanged. Found by
+  GE-M7's pilot on Train-Ticket's logs.
+
 ## 1.21.0 — 2026-11-25
 
 Two RFCs, both built in full. Signatures now change what counts (RFC SMYSL-8), and three

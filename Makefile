@@ -143,9 +143,9 @@ PUBLISHED := smysl-core smysl-graph smysl-check smysl-pack smysl-thread smysl-re
 # `smysl-lib` and `smysl-embed-candle`, until `smysl-tel` and `smysl-series` (RFC SMYSL-3) in 1.17,
 # which were published with 1.17.0 and joined PUBLISHED, and `smysl-bund` (RFC SMYSL-4), published
 # with 1.18.0, and `smysl-lsp` (RFC SMYSL-6) and `smysl-sign` (RFC SMYSL-7), published with
-# 1.20.0. Empty again from there; a new crate joins PUBLISHED at the baseline commit of the
-# release that publishes it.
-UNPUBLISHED :=
+# 1.20.0. Empty again from there, until `smysl-bench` (RFC SMYSL-11), built in 1.22; a new crate
+# joins PUBLISHED at the baseline commit of the release that publishes it.
+UNPUBLISHED := smysl-bench
 
 # The library crates behind the facade: everything published except the facade itself, plus
 # the ones not published yet. Their *surface* is watched from the first commit — `api-check`
@@ -160,7 +160,7 @@ LIBRARIES := $(filter-out smysl,$(PUBLISHED)) $(UNPUBLISHED)
 COMMAND_NAMES := fmt check pack merge diff trace view bundle thread salience find retract \
                  withdraw resolve review commit render import relink compact ingest attest providers \
                  usage reindex ui text date same-as link summarise q ask measure assess lib schema migrate tel bund lsp-server \
-                 keygen sign verify keys
+                 keygen sign verify keys bench
 
 DOCS := SMYSL_MANUAL SMYSL_FORMAT_GUIDE SMYSL_RATIONALE SMYSL_RATIONALE_PRESENTATION
 

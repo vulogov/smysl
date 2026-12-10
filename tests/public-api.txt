@@ -287,6 +287,7 @@ pub use smysl::WriteContext
 pub use smysl::answer
 pub use smysl::attest
 pub use smysl::attest
+pub use smysl::bench
 pub use smysl::build_ir
 pub use smysl::build_provider
 pub use smysl::bund
@@ -390,6 +391,31 @@ pub use smysl::verify_pack
 pub use smysl::view_roots
 pub use smysl::withdrawal_authorised
 pub use smysl::write_surface
+pub mod smysl::perf
+pub use smysl::perf::<<smysl_core::perf::*>>
+pub struct smysl::perf::Unrecorded
+impl core::clone::Clone for smysl::perf::Unrecorded
+pub fn smysl::perf::Unrecorded::clone(&self) -> Self
+impl core::default::Default for smysl::perf::Unrecorded
+pub fn smysl::perf::Unrecorded::default() -> Self
+impl core::fmt::Debug for smysl::perf::Unrecorded
+pub fn smysl::perf::Unrecorded::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for smysl::perf::Unrecorded
+impl smysl_tel::scrape::History for smysl::perf::Unrecorded
+pub fn smysl::perf::Unrecorded::before(&self, &smysl_core::ids::Uid, u64) -> core::result::Result<core::option::Option<smysl_series::sample::Sample>, smysl_series::Error>
+pub fn smysl::perf::Unrecorded::live(&self, u64) -> core::result::Result<alloc::vec::Vec<(smysl_core::ids::Uid, alloc::string::String)>, smysl_series::Error>
+impl core::marker::Forget for smysl::perf::Unrecorded
+impl core::marker::Freeze for smysl::perf::Unrecorded
+impl core::marker::Move for smysl::perf::Unrecorded
+impl core::marker::Send for smysl::perf::Unrecorded
+impl core::marker::Sync for smysl::perf::Unrecorded
+impl core::marker::Unpin for smysl::perf::Unrecorded
+impl core::marker::UnsafeUnpin for smysl::perf::Unrecorded
+impl core::panic::unwind_safe::RefUnwindSafe for smysl::perf::Unrecorded
+impl core::panic::unwind_safe::UnwindSafe for smysl::perf::Unrecorded
+pub const smysl::perf::JOB: &str
+pub fn smysl::perf::monotonic() -> smysl_core::perf::Clock
+pub fn smysl::perf::to_series(&smysl_core::perf::Snapshot, u64, &str, &impl smysl_tel::scrape::History) -> core::result::Result<smysl_tel::scrape::Scraped, smysl_tel::scrape::ScrapeError>
 pub mod smysl::translate
 pub struct smysl::translate::ProviderTranslator<'p>
 impl<'p> smysl::translate::ProviderTranslator<'p>

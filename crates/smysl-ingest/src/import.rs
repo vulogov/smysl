@@ -84,7 +84,17 @@ impl ImportOptions {
 /// The header row names the columns. Each subsequent row becomes one `data` unit whose gist
 /// states the reading and whose payload carries the cells verbatim, so nothing in the file
 /// is lost to the summary in the gist.
+///
+/// Metered as `ingest.doc` (RFC SMYSL-11 §3): units staged, from the text's bytes.
 pub fn from_csv(text: &str, opts: &ImportOptions) -> Imported {
+    use smysl_core::perf::{done, span, Stage};
+    let _op = span(Stage::IngestDoc);
+    let out = from_csv_unmetered(text, opts);
+    done(Stage::IngestDoc, out.units.len() as u64, text.len() as u64);
+    out
+}
+
+fn from_csv_unmetered(text: &str, opts: &ImportOptions) -> Imported {
     let mut out = Imported::default();
 
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());

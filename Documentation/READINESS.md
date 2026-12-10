@@ -809,7 +809,7 @@ findings in `smysl-core`, one in `smysl-graph`, all three documentation rather t
 while mutation testing in the same cycles produced defects that reached identity and the wire.
 Sweeping is now what one does to a claim mutation testing has already pointed at.
 
-## 6. Performance characterised — *done, and it found one*
+## 6. Performance characterised — *done, found one, and now measured at every cut*
 
 `pack` is linear when the budget binds as of 0.6 (was quadratic), `salience` is linear and
 measured in isolation. `merge` and `check` were the last two measured only *through the
@@ -828,9 +828,30 @@ Three of the four operations in the pure set were assumed linear and two of them
 That is the argument for measuring rather than reasoning, and it is now the third time this
 project has made it.
 
-**Next action:** none outstanding. The scaling tests are `#[ignore]`d measurements rather than
-gates, deliberately — timing assertions on shared runners cry wolf — so the standing cost is
-that somebody has to run them. Worth running at a release cut.
+The scaling tests are `#[ignore]`d measurements rather than gates, deliberately — timing
+assertions on shared runners cry wolf. They say how a cost *grows*; they do not say what it
+*is*. RFC SMYSL-11 (1.22) adds the second half:
+
+- **Rates.** `smysl bench` times ten workloads, from ledger claims to signing, and reports units
+  a second per stage, as a median over repeats with its spread and the machine's fingerprint.
+  A debug build is refused. Its `check` and `pack` per-call times agree with the scaling tests'
+  ratios within 10 % (PF-6), so the two instruments check each other.
+- **At every release cut** (the step no longer left to whoever remembers): run
+  `smysl bench --size l --json` on the release machine, compare it `--against` the previous
+  release's baseline from the same machine, and commit the new one to
+  `Documentation/perf/<version>-<fingerprint>.json`. A stage whose median fell by more than 10 %
+  and by more than three times the larger CV is flagged; the cut goes on, and the changelog says
+  which rate fell and why. CI's `bench-smoke` runs `--size s` on three platforms only to keep the
+  command working and its digests equal; its rates are discarded.
+- **What an agent step costs.** GE-M7's arm (b) against (a), paired over ten Train-Ticket cases:
+  smysl's ledger adds 5.8 ms a tool call, against seconds for the model's request. A commit
+  checked in full had grown with the ledger; it is checked against the kept report now (AC-8),
+  and `smysl bench` times that commit (`ledger.commit`), so a cut sees it.
+
+**Next action:** none until 1.23's cut. The first baseline is committed,
+`Documentation/perf/1.22.0-macos-aarch64-apple-m5-pro-18c-24gib.json` (RFC SMYSL-11 A4-10); each
+cut runs the two steps above against it, on a quiet machine. The
+scaling tests stay the instrument for a curve's shape, run when a change could bend one.
 
 ## 7. Documentation that matches the binary — *partial, and the cheap half now gated*
 

@@ -757,18 +757,24 @@ pub fn run(root: &Path) -> Result<(), String> {
         registered - 5
     );
 
+    // PF-4 (RFC SMYSL-11 §6): a meter cannot reach an output. The second pass in each
+    // environment runs with `--perf`, so every capture after the first is also compared across
+    // "observed" and "not", at no extra run.
+    println!("  meter axis: every second pass runs with --perf");
     let mut failures = Vec::new();
     for op in OPS.iter().chain(PIPELINES) {
         let mut baseline: Option<(Env, Vec<u8>)> = None;
         for env in &envs {
             for pass in 0..2 {
-                let out = capture(root, op, env).map_err(|e| format!("{}: {e}", op.name))?;
+                let out = capture_with(root, op, env, pass == 1)
+                    .map_err(|e| format!("{}: {e}", op.name))?;
                 match &baseline {
                     None => baseline = Some((*env, out)),
                     Some((first, bytes)) if *bytes != out => {
                         failures.push(format!(
-                            "rule D: `{}` differs between {first:?} and {env:?} (pass {pass})",
-                            op.name
+                            "rule D: `{}` differs between {first:?} and {env:?} (pass {pass}{})",
+                            op.name,
+                            if pass == 1 { ", with --perf" } else { "" }
                         ));
                     }
                     Some(_) => {}
@@ -785,7 +791,33 @@ pub fn run(root: &Path) -> Result<(), String> {
     }
 }
 
+/// One capture without the meter, as the harness's own tests take it.
+#[cfg(test)]
 fn capture(root: &Path, op: &Op, env: &Env) -> Result<Vec<u8>, String> {
+    capture_with(root, op, env, false)
+}
+
+/// `argv` with `--perf` given to smysl: after the `--` that ends `cargo run`'s own arguments,
+/// at the end; inside a `sh -c` pipeline, to every smysl it runs. Anything else, such as the
+/// harness's own tests' `echo`, is left as it is.
+fn with_perf(argv: &[String]) -> Vec<String> {
+    const CARGO: &str = " cli -- ";
+    match argv {
+        [sh, c, script] if sh == "sh" && c == "-c" && script.contains(CARGO) => vec![
+            sh.clone(),
+            c.clone(),
+            script.replace(CARGO, " cli -- --perf "),
+        ],
+        _ if argv.first().is_some_and(|p| p == "cargo") && argv.iter().any(|a| a == "--") => {
+            let mut v = argv.to_vec();
+            v.push("--perf".to_string());
+            v
+        }
+        _ => argv.to_vec(),
+    }
+}
+
+fn capture_with(root: &Path, op: &Op, env: &Env, perf: bool) -> Result<Vec<u8>, String> {
     // A scratch directory per capture, never reused, outside the repository.
     //
     // The counter is what makes it per *capture* rather than per operation: the whole point is
@@ -823,6 +855,7 @@ fn capture(root: &Path, op: &Op, env: &Env) -> Result<Vec<u8>, String> {
             run_argv(root, &argv, env).map_err(|e| format!("setup: {e}"))?;
         }
         let argv = substitute(op.argv);
+        let argv = if perf { with_perf(&argv) } else { argv };
         run_argv(root, &argv, env)
     })();
 
@@ -855,6 +888,23 @@ fn run_argv(root: &Path, argv: &[String], env: &Env) -> Result<Vec<u8>, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_meter_axis_reaches_every_smysl_an_operation_runs() {
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            with_perf(&v(&["cargo", "run", "--", "check", "f.smy"])),
+            v(&["cargo", "run", "--", "check", "f.smy", "--perf"])
+        );
+        let piped = with_perf(&v(&["sh", "-c", PIPELINES[0].argv[2]]));
+        assert_eq!(piped[2].matches("--perf").count(), 2, "{}", piped[2]);
+        assert_eq!(with_perf(&v(&["echo", "same"])), v(&["echo", "same"]));
+        // Every registered operation runs smysl through cargo or a pipeline of it.
+        for op in OPS.iter().chain(PIPELINES) {
+            let argv = v(op.argv);
+            assert_ne!(with_perf(&argv), argv, "`{}` has no meter axis", op.name);
+        }
+    }
 
     #[test]
     fn matrix_covers_locale_timezone_and_hash_seed() {

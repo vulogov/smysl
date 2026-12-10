@@ -1,0 +1,11 @@
+# M7-P5a's Chaos Mesh (A10-7's D cases: CPU stress, network delay, packet loss), kept small:
+# one controller without leader election, the daemon on kind's containerd, no dashboard, no DNS server.
+enableProfiling: false
+controllerManager:
+  replicaCount: 1
+  leaderElection: {enabled: false}
+chaosDaemon:
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+dashboard: {create: false}
+dnsServer: {create: false}

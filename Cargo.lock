@@ -1731,9 +1731,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs8"
@@ -2183,9 +2183,9 @@ checksum = "1bc711410fbe7399f390ca1c3b60ad0f53f80e95c5eb935e52268a0e2cd49acc"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -2204,18 +2204,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2321,11 +2321,12 @@ checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
 
 [[package]]
 name = "smysl"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "clap",
  "getrandom 0.3.4",
  "serde_json",
+ "smysl-bench",
  "smysl-bund",
  "smysl-check",
  "smysl-core",
@@ -2350,8 +2351,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "smysl-bench"
+version = "1.22.0"
+dependencies = [
+ "blake3",
+ "smysl-check",
+ "smysl-core",
+ "smysl-graph",
+ "smysl-ingest",
+ "smysl-lib",
+ "smysl-measure",
+ "smysl-pack",
+ "smysl-query",
+ "smysl-retrieve",
+ "smysl-series",
+ "smysl-sign",
+ "smysl-tel",
+ "smysl-text",
+]
+
+[[package]]
 name = "smysl-bund"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "smysl-core",
  "smysl-graph",
@@ -2362,8 +2383,9 @@ dependencies = [
 
 [[package]]
 name = "smysl-check"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
+ "smysl-bench",
  "smysl-core",
  "smysl-graph",
  "smysl-text",
@@ -2371,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-core"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "blake3",
  "unicode-normalization",
@@ -2379,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-embed"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "blake3",
  "model2vec-rs",
@@ -2390,7 +2412,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-embed-candle"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "blake3",
  "candle-core",
@@ -2405,7 +2427,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-eval"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "smysl-check",
  "smysl-core",
@@ -2418,7 +2440,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-graph"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "redb",
  "smysl-core",
@@ -2426,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-ingest"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "smysl-check",
  "smysl-core",
@@ -2438,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-lib"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "blake3",
  "smysl-check",
@@ -2451,7 +2473,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-lsp"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "serde_json",
  "smysl-check",
@@ -2463,7 +2485,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-measure"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "brotli",
  "libm",
@@ -2480,15 +2502,16 @@ dependencies = [
 
 [[package]]
 name = "smysl-pack"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
+ "smysl-bench",
  "smysl-core",
  "smysl-graph",
 ]
 
 [[package]]
 name = "smysl-provider"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2499,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-query"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "smysl-core",
  "smysl-graph",
@@ -2510,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-render"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "smysl-core",
  "smysl-graph",
@@ -2519,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-retrieve"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "bm25",
  "smysl-check",
@@ -2529,7 +2552,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-series"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "redb",
  "smysl-core",
@@ -2537,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-sign"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "ed25519-dalek",
  "smysl-core",
@@ -2547,7 +2570,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-tel"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "libm",
  "prost",
@@ -2560,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-text"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "blake3",
  "caseless",
@@ -2585,7 +2608,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-thread"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "smysl-core",
  "smysl-graph",
@@ -2593,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "smysl-tui"
-version = "1.21.0"
+version = "1.22.0"
 dependencies = [
  "crossterm",
  "ratatui",
@@ -3258,7 +3281,7 @@ checksum = "1ffae5123b2d3fc086436f8834ae3ab053a283cfac8fe0a0b8eaae044768a4c4"
 
 [[package]]
 name = "xtask"
-version = "1.21.0"
+version = "1.22.0"
 
 [[package]]
 name = "yoke"

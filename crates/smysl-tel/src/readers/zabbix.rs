@@ -33,6 +33,14 @@ pub fn version_is_supported(v: &str) -> bool {
 /// Read every host or item in `input` that `profile` selects, from an export of API
 /// `api_version`.
 pub fn read(input: &str, profile: &Profile, api_version: &str) -> Result<Read, ReadError> {
+    super::metered(
+        input.len(),
+        |r: &Read| r.objects.len(),
+        || read_unmetered(input, profile, api_version),
+    )
+}
+
+fn read_unmetered(input: &str, profile: &Profile, api_version: &str) -> Result<Read, ReadError> {
     require_version(api_version)?;
     let mut out = Read::default();
     for obj in results(input)? {

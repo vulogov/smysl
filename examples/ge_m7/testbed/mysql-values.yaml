@@ -1,0 +1,16 @@
+# M7-P5a: bounded MySQL 5.7 settings. Under containerd 2.x the open-files limit is very high,
+# and with max_connections=65535 mysqld sizes its caches past the chart's 1 Gi limit.
+# bind-address: xenon dials localhost:3306, which resolves to ::1, and root exists only for
+# localhost and 127.0.0.1; listening on IPv4 alone makes the dial fall back to 127.0.0.1.
+mysql:
+  configFiles:
+    node.cnf: |
+      [mysqld]
+      default_storage_engine=InnoDB
+      bind-address=0.0.0.0
+      max_connections=2000
+      open_files_limit=65535
+      table_open_cache=2000
+      table_definition_cache=1400
+      performance_schema=OFF
+      innodb_buffer_pool_size=256M

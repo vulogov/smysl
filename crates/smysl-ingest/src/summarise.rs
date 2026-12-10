@@ -296,7 +296,7 @@ impl Ingestor<'_> {
                 request.temperature = self.opts.temperature;
                 report.turns += 1;
 
-                let sentence = match provider.complete(&request) {
+                let sentence = match smysl_provider::complete(provider, &request) {
                     Ok(c) => {
                         report.usage.input_tokens += c.usage.input_tokens;
                         report.usage.output_tokens += c.usage.output_tokens;

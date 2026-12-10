@@ -157,6 +157,7 @@ impl RedbShard {
     /// Append records: those not already in the store, once each, to the log and then to the
     /// store. The same refusals as `Store::append`, before anything is written.
     pub fn append(&mut self, records: &[Record]) -> Result<AppendReport, Error> {
+        let _op = smysl_core::perf::span(smysl_core::perf::Stage::Append);
         refuse_unloggable(records)?;
         let shared = self.shared.clone();
         let _folding = shared.folding();
@@ -185,6 +186,11 @@ impl RedbShard {
             }
         }
         if bytes.is_empty() {
+            smysl_core::perf::done(
+                smysl_core::perf::Stage::Append,
+                report.added as u64,
+                report.bytes_written,
+            );
             return Ok(report);
         }
 
@@ -210,6 +216,11 @@ impl RedbShard {
         )?;
         self.described = now;
         self.hasher = hasher;
+        smysl_core::perf::done(
+            smysl_core::perf::Stage::Append,
+            report.added as u64,
+            report.bytes_written,
+        );
         Ok(report)
     }
 

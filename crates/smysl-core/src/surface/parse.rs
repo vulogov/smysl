@@ -151,6 +151,21 @@ enum Ref {
     Uid(Uid),
 }
 
+/// Where an edge's `--kind-->` opens in `from --kind--> to`.
+///
+/// A label may itself contain `--` (`ident` allows any run of `-`, Appendix A), so the first
+/// `--` is not necessarily the arrow: `c/a--b --rebuts--> c/x` read that way names `c/a` and
+/// a kind `b --rebuts`. Labels and uids hold no whitespace, so a `--` after whitespace is the
+/// arrow whenever there is one, and that is how `write_surface` spells every edge; the first
+/// `--` remains the reading for the unspaced `a--kind-->b`. Found by the `surface` fuzz target,
+/// which wrote such a label back into an `@rel` and read a different edge.
+fn arrow_open(s: &str) -> Option<usize> {
+    s.match_indices("--")
+        .find(|&(i, _)| s[..i].ends_with(char::is_whitespace))
+        .map(|(i, _)| i)
+        .or_else(|| s.find("--"))
+}
+
 fn parse_ref(s: &str) -> Option<Ref> {
     if s.starts_with("b3:") {
         return Uid::parse(s).ok().map(Ref::Uid);
@@ -676,7 +691,7 @@ impl<'a> Parser<'a> {
             }
         };
 
-        let target = if let Some(open) = target_txt.find("--") {
+        let target = if let Some(open) = arrow_open(target_txt) {
             let after = &target_txt[open + 2..];
             let Some(close) = after.find("-->") else {
                 self.err(Code::E001, l.span, "the edge is missing `-->`");
@@ -1222,7 +1237,7 @@ impl<'a> Parser<'a> {
         let base = l.span.start + (l.text.len() - rest.len());
 
         // `<from> --kind--> <to> [{ … }]`
-        let Some(open) = rest.find("--") else {
+        let Some(open) = arrow_open(rest) else {
             self.err(Code::E001, l.span, "relation is missing `--kind-->`");
             return None;
         };

@@ -43,6 +43,7 @@ These apply to every subcommand, in any position on the command line.
     ([`--offline`], [Hard-fail rather than send anything off the machine.]),
     ([`--no-color`], [Disable colour.]),
     ([`--noprogress`], [Disable progress bars, whatever the terminal is.]),
+    ([`--perf[=json]`], [When the command ends, print how fast each stage went to stderr: units, bytes, operations, the stage's own rate, and p50, p90, p99 and maximum latency. `--perf=json` prints one JSON object, schema `smysl-perf/1`. Never on stdout, which stays byte-equal with and without it (RFC SMYSL-11 PF-4).]),
     ([`--backend BACKEND`], [`memory` (default) or `redb`: which store a CBOR log is read and written through. `redb` needs a build with `--features store-redb`.]),
     ([`--shard ALIAS`], [On a library: read only these shards, as one store; repeatable, `all` for every shard. A reference into a shard not named is `SMY-W500`, naming the shard it waits on, rather than `SMY-E060`. For commands that read; a write is refused.]),
     ([`--json`], [Machine-readable output.]),
@@ -1178,7 +1179,8 @@ It writes nothing.
 `--similarity tel/minhash/2?…` reads two more kinds of feature (1.21). `templates=novel` keeps
 a template only when the stream's previous window has none of its family, or when its rate rose
 more than `rise=` times (4 by default). `kinds=on` adds each anomaly's metric name without its
-labels, so one fault on two services shares a feature.
+labels, so one fault on two services shares a feature. `min=N` (1.22) reads a template counted
+fewer than `N` times in its window as absent.
 
 `tel at SERIES MS` prints the value in force at `MS`, the last sample at or before it, for each
 instrument the series has samples from. `SERIES` is a series uid or `<scheme>:<key>`. A stale
@@ -1326,7 +1328,7 @@ it prints what it would evict and removes nothing.
     ([`--lookback`], [`MS`], [`investigate show`: how far before the opening to look for unexplored evidence. Default one hour.]),
     ([`--top`], [`N`], [`similar`: how many episodes to print. Default 5.]),
     ([`--seed`], [`S`], [`similar`: the MinHash seed, which is part of its recipe. Default 0.]),
-    ([`--similarity`], [`RECIPE`], [`similar`: the similarity recipe, `tel/minhash/1?seed=S` or `tel/minhash/2?seed=S&templates=overlap|novel&rise=N&kinds=on|off`. Not with `--seed`. Default `tel/minhash/1?k=128&seed=0`. (1.21)]),
+    ([`--similarity`], [`RECIPE`], [`similar`: the similarity recipe, `tel/minhash/1?seed=S` or `tel/minhash/2?seed=S&templates=overlap|novel&rise=N&kinds=on|off&min=N`. Not with `--seed`. Default `tel/minhash/1?k=128&seed=0`. (1.21)]),
     ([`--older-than`], [`DUR`], [`evict`: the retention bound before `--at`, a whole number and `s`, `m`, `h`, `d` or `w`. Required.]),
     ([`--yes`], [—], [Write the snapshots and commit the units, rather than staging them and writing nothing. `evict`: evict, rather than report what would go. `trace` and `templates`: commit the units, with `--at`.]),
     ([`-s, --store`], [`LIB`], [The library. Created by the first `--yes`.]),
@@ -1462,6 +1464,81 @@ attestations from now on, in one write: signatures made before stay valid. The f
 rewritten whole, through a temporary file and a rename, keeping its permissions; a comment past
 its leading `#` lines would be lost, so that is refused without `--rewrite`, naming the line
 (RFC SMYSL-8 §6).
+
+#section("bench")
+
+*Rates per stage on seeded workloads, for this machine.* Pure · PF-P2, PF-P3, PF-P5.
+
+#dtable(
+  (auto, auto, 1fr),
+  (
+    ([Flag], [Value], [Meaning]),
+    ([`--workload`], [`all|ledger|check|pack|tel|text|doc|lib|query|measure|sign`], [What runs; `all` by default. The table below says on what.]),
+    ([`--size`], [`s|m|l`], [How big each workload's data is (below); `s` by default.]),
+    ([`--claims`], [`N`], [W-S at `N` claims instead, for a scaling ladder.]),
+    ([`--repeats`], [`N`], [Timed passes after the untimed one; 5 by default.]),
+    ([`--seed`], [`S`], [The workloads' seed; 11 by default. One seed, one digest.]),
+    ([`--out`], [`FILE`], [Also write the result to `FILE` as JSON, schema `smysl-bench/1`.]),
+    ([`--against`], [`FILE`], [Compare the run with a baseline, a saved result from this machine (below).]),
+    ([`--estimate`], [`FILE`], [How much of one core a deployment needs at the run's rates (below).]),
+    ([`--from`], [`FILE`], [With `--against` or `--estimate`: use this saved result instead of running.]),
+  ),
+)
+
+#dtable(
+  (auto, auto, 1fr),
+  (
+    ([Workload], [Data (`s` / `m` / `l`)], [What a pass does]),
+    ([`ledger`], [W-S: 10#super[3] / 10#super[4] / 10#super[5] claims], [The ledger step at every claim: a hypothesis built, appended, its quotes verified. Then, in passes of their own, the same steps committed as an agent commits them (`ledger.commit`): staged against the store's kept check, appended, the check advanced.]),
+    ([`check`, `pack`], [W-S], [Calls over the store, as many as make 200 ms.]),
+    ([`tel`], [W-T: 10#super[3] / 10#super[5] / 10#super[6] records], [A telemetry incident (spans, logs, metric samples, Kubernetes snapshots around one fault) read, recorded and added to a substrate.]),
+    ([`text`], [W-D: 0.1 / 5 / 50 MB; W-C: 10#super[3] / 10#super[5] / 10#super[6] messages], [A generated book in three scripts and a Telegram chat added to libraries, a unit a verse appended, the index completed.]),
+    ([`doc`], [W-S], [A CSV of readings imported, and W-S's claims staged as one document's batch.]),
+    ([`lib`], [W-L: 10#super[2] / 10#super[3] / 10#super[4] files], [Small CBOR documents whose claims ground on one another, imported as a library.]),
+    ([`query`], [W-Q: 100 queries over W-S and W-D], [Finds, filters, walks and packs at three budgets.]),
+    ([`measure`], [W-D], [The text measures T1 to T7; T3 declines at `s`, whose books are too short.]),
+    ([`sign`], [W-S], [Every record signed and its signature verified.]),
+  ),
+)
+
+`ledger`'s headline is ledger steps a second (RFC SMYSL-11 §3), and `ledger.commit` beside it is
+what an agent pays to commit one, its check included; every other workload's headline is what it
+does a second over the pass, and beside each headline is every stage the pass did work in, each
+over its own busy time, with its p50, p90 and p99 latency. `check` and `pack` report the time of
+one call. The library workloads keep their libraries in a directory under the system's
+temporary one, removed when the command ends. Each rate is the
+median of the timed passes, with its minimum, maximum and coefficient of variation; one above
+10 % is marked `UNSTABLE`. The table goes to stdout, or the JSON with `--json`, and every result
+carries the workload's BLAKE3 digest and the machine's fingerprint: CPU, cores, memory, OS,
+compiler, commit, features and build profile. Rates from two machines are not comparable. A
+debug build refuses, exit 2; nothing is written but `--out`.
+
+*Against a baseline* (RFC SMYSL-11 §4.5). `--against FILE` matches the run's workloads to the
+baseline's by workload, size and seed and compares each stage's median. A stage is *flagged* when
+its rate fell by more than 10 % and by more than three times the larger CV of the two runs; a
+flag is reported, not a failure, and the exit is 0. A baseline from another machine or build
+profile (OS, architecture, CPU, cores, memory, profile) is refused, exit 1, before anything runs;
+a different version, commit, compiler or feature set is reported, since that is what a release
+changes. A workload whose digest changed is a different workload, named and not compared. The
+result is committed at a release cut as `Documentation/perf/<version>-<fingerprint>.json`.
+
+*Sizing* (§4.6). `--estimate FILE` reads a deployment: an HJSON object from stage to arrival
+rate, `N/s`, `N/min`, `N/h` or `N/d` in the stage's own unit, or a bare number a second.
+
+```hjson
+{
+  ingest.tel: 2000/s
+  ledger.step: 300/h
+  query: 30/min
+}
+```
+
+The answer is the sum, over the stages, of the rate needed over the rate measured, as a share
+of one core, with the stage that dominates named. A stage's rate is taken from the run where it
+is the headline, else the first that measured it. It is first-order and says so: contention and
+caches are ignored, and the deployment's work is taken to look like the workloads'. With
+`--from`, a committed baseline sizes a deployment without running anything; with `--json`,
+`against` and `estimate` are keys beside the result's own.
 
 // ═══════════════════════════════════════════════════════════════════════
 // Appendix B — Full Diagnostic Code Reference

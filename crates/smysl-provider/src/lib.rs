@@ -491,6 +491,34 @@ impl Probe {
     }
 }
 
+/// One model call, `provider.complete(req)`, as the `model` stage hears it (RFC SMYSL-11 §3).
+///
+/// Every call smysl makes goes through here, so a scope's meter times each attempt where it is
+/// made (an operation) and counts each call that reached a provider as one unit of work, with
+/// the reply's bytes. A failed call is a call, as the ingest ledger counts it: an endpoint that
+/// answered with an error was asked, and usually billed. A request that never left
+/// (`Unreachable`, `OfflineViolation`, `Config`) is an attempt and no call. Tokens stay in
+/// [`Usage`], which is the ledger's; the meter has units and bytes, not tokens.
+///
+/// No stage's span is open across a model call (§3, Counting), so model time is never inside
+/// another stage's latency. With no meter observing, this is `provider.complete(req)`.
+pub fn complete<P: Provider + ?Sized>(
+    provider: &P,
+    req: &Request,
+) -> Result<Completion, ProviderError> {
+    use smysl_core::perf::{done, span, Stage};
+    let _call = span(Stage::Model);
+    let out = provider.complete(req);
+    match &out {
+        Ok(c) => done(Stage::Model, 1, c.text.len() as u64),
+        Err(
+            ProviderError::Unreachable | ProviderError::OfflineViolation | ProviderError::Config(_),
+        ) => {}
+        Err(_) => done(Stage::Model, 1, 0),
+    }
+    out
+}
+
 /// The model boundary (§21.1).
 pub trait Provider: Send + Sync {
     fn id(&self) -> ProviderId;

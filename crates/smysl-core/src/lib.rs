@@ -19,6 +19,7 @@ pub mod error;
 pub mod hash;
 pub mod ids;
 pub mod lang;
+pub mod perf;
 pub mod quote;
 pub mod schema;
 pub mod schemas;

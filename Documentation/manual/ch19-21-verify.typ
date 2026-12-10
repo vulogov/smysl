@@ -1230,6 +1230,7 @@ asserts byte-identical output across all sixteen runs per operation:
 xtask determinism (rule D)
   matrix: 8 permutations
   19 operations registered: rule D's five, and 14 since
+  meter axis: every second pass runs with --perf
   pack: identical across 16 runs
   salience: identical across 16 runs
   merge: identical across 16 runs
@@ -1305,10 +1306,10 @@ cannot promise anything about.
 ```
 xtask check-purity (rules A, B)
   dependency tree (--no-default-features): 37 crates, none forbidden
-  pure crates: 14 checked, at default features and at --all-features
-  source scan: 310 files, 7 symbols, and 38 more in smysl-measure, smysl-tel, smysl-series, smysl-sign
+  pure crates: 15 checked, at default features and at --all-features
+  source scan: 319 files, 7 symbols, and 44 more in smysl-measure, smysl-tel, smysl-series, smysl-sign, smysl-bench
   pure modules: 1 directory, 5 files
-  rule A: 3 CLI files reach only the facade
+  rule A: 4 CLI files reach only the facade
 ok
 ```
 ]

@@ -292,6 +292,11 @@ pub struct Export {
 }
 
 impl Export {
+    /// How many series samples the export holds, as [`Export::points`] would list them.
+    pub fn records(&self) -> usize {
+        self.raw.iter().map(|r| r.parts.len()).sum()
+    }
+
     /// Every series sample, data point by data point.
     pub fn points(&self) -> Vec<Point> {
         points(&self.raw)
@@ -398,6 +403,10 @@ pub(crate) fn summary_parts(
 
 /// Read an OTLP/JSON `ExportMetricsServiceRequest`.
 pub fn read_json(text: &str) -> Result<Export, ReadError> {
+    super::metered(text.len(), Export::records, || read_json_unmetered(text))
+}
+
+fn read_json_unmetered(text: &str) -> Result<Export, ReadError> {
     let doc = json::parse(text)?;
     let mut raw = Vec::new();
     for rm in array(&doc, "resourceMetrics")? {
@@ -736,6 +745,11 @@ fn base64(s: &str) -> Result<Vec<u8>, ReadError> {
 /// Read a protobuf `ExportMetricsServiceRequest`.
 #[cfg(feature = "reader-otlp")]
 pub fn read_proto(bytes: &[u8]) -> Result<Export, ReadError> {
+    super::metered(bytes.len(), Export::records, || read_proto_unmetered(bytes))
+}
+
+#[cfg(feature = "reader-otlp")]
+fn read_proto_unmetered(bytes: &[u8]) -> Result<Export, ReadError> {
     crate::readers::otlp_pb::read(bytes)
 }
 

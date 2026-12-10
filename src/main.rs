@@ -7,6 +7,8 @@
 //! SM-P0 declares the full command surface of §23 and reports, per command, the phase
 //! that wires it up. Commands are wired only once their library API has stabilised.
 
+#[cfg(feature = "bench")]
+mod bench;
 mod progress;
 #[cfg(feature = "sign")]
 mod sign;
@@ -202,6 +204,7 @@ const COMMANDS: &[Cmd] = &[
     Cmd { name: "sign",      about: "Sign a store's attestations by a key's agent",          purity: Purity::Pure,  phase: "SG-P3"  , impure_when: None , forms: NO_DOCUMENT },
     Cmd { name: "verify",    about: "Verify a store's signatures against a key file",         purity: Purity::Pure,  phase: "SG-P3"  , impure_when: None , forms: NO_DOCUMENT },
     Cmd { name: "keys",      about: "List, add, revoke and rotate the key file's keys; check a store's signatures against it", purity: Purity::Pure,  phase: "TR-P3"  , impure_when: None , forms: NO_DOCUMENT },
+    Cmd { name: "bench",     about: "Rates per stage on seeded workloads, for this machine", purity: Purity::Pure,  phase: "PF-P2"  , impure_when: None , forms: NO_DOCUMENT },
 ];
 
 fn cli() -> Command {
@@ -253,6 +256,15 @@ fn cli() -> Command {
             .global(true)
             .help("Disable progress bars, whatever the terminal is")
             .action(ArgAction::SetTrue),
+        Arg::new("perf")
+            .long("perf")
+            .global(true)
+            .help("When the command ends, print how fast each stage went to stderr; --perf=json as JSON")
+            .value_name("FORM")
+            .num_args(0..=1)
+            .require_equals(true)
+            .default_missing_value("text")
+            .value_parser(["text", "json"]),
         Arg::new("json")
             .long("json")
             .global(true)
@@ -2615,6 +2627,102 @@ fn cli() -> Command {
                         .value_name("PATH")
                         .help("Log here instead of stderr"),
                 ),
+            "bench" => sub
+                .after_help(
+                    "Generates seeded workloads and reports a rate per stage: the median of \
+                     --repeats timed passes after one untimed, with its spread, a rate whose CV \
+                     is above 10 % marked unstable, the workload's digest and this machine's \
+                     fingerprint (RFC SMYSL-11 §4). A debug build refuses. Writes no store; \
+                     the table goes to stdout, or the JSON (smysl-bench/1) with --json, and --out \
+                     writes the JSON to a file too. --against compares the run with a baseline \
+                     from this machine and flags what fell (§4.5); a flag is reported, not a \
+                     failure. --estimate answers how much of one core a deployment needs at \
+                     this run's rates (§4.6). With --from, either reads a saved result instead \
+                     of running.",
+                )
+                .arg(
+                    Arg::new("workload")
+                        .long("workload")
+                        .value_name("W")
+                        .value_parser([
+                            "all", "ledger", "check", "pack", "tel", "text", "doc", "lib", "query",
+                            "measure", "sign",
+                        ])
+                        .default_value("all")
+                        .help(
+                            "What runs: the ledger step, check, pack, doc or sign on W-S; tel on \
+                             W-T; text on W-D and W-C; lib on W-L; query on W-Q; measure on W-D; \
+                             or all",
+                        ),
+                )
+                .arg(
+                    Arg::new("size")
+                        .long("size")
+                        .value_name("S")
+                        .value_parser(["s", "m", "l"])
+                        .default_value("s")
+                        .help(
+                            "s, m or l: W-S at 10^3, 10^4 or 10^5 claims, W-T at 10^3, 10^5 or \
+                             10^6 records, W-D at 0.1, 5 or 50 MB, W-C at 10^3, 10^5 or 10^6 \
+                             messages, W-L at 10^2, 10^3 or 10^4 files",
+                        ),
+                )
+                .arg(
+                    Arg::new("claims")
+                        .long("claims")
+                        .value_name("N")
+                        .value_parser(clap::value_parser!(usize))
+                        .help("W-S at N claims instead of the size's, for a scaling ladder"),
+                )
+                .arg(
+                    Arg::new("repeats")
+                        .long("repeats")
+                        .value_name("N")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("5")
+                        .help("Timed passes after the untimed one"),
+                )
+                .arg(
+                    Arg::new("seed")
+                        .long("seed")
+                        .value_name("S")
+                        .value_parser(clap::value_parser!(u64))
+                        .default_value("11")
+                        .help("The workloads' seed: one seed, one digest"),
+                )
+                .arg(
+                    Arg::new("out")
+                        .long("out")
+                        .value_name("FILE")
+                        .help("Also write the result to FILE as JSON (smysl-bench/1)"),
+                )
+                .arg(
+                    Arg::new("against")
+                        .long("against")
+                        .value_name("FILE")
+                        .help(
+                            "Compare with a baseline from this machine: flag a stage whose rate \
+                             fell by more than 10 % and three times the larger CV",
+                        ),
+                )
+                .arg(
+                    Arg::new("estimate")
+                        .long("estimate")
+                        .value_name("FILE")
+                        .help(
+                            "How much of one core a deployment needs: FILE gives each stage's \
+                             arrival rate, as N/s, N/min, N/h or N/d",
+                        ),
+                )
+                .arg(
+                    Arg::new("from")
+                        .long("from")
+                        .value_name("FILE")
+                        .help(
+                            "With --against or --estimate: use this saved result instead of \
+                             running the workloads",
+                        ),
+                ),
             "keygen" => sub
                 .after_help(
                     "Writes the secret key to --out, readable by its owner alone, and refuses a \
@@ -3646,6 +3754,115 @@ fn store_file(path: &str) -> Result<std::path::PathBuf, String> {
 
 /// The store `--backend` chose. Memory unless set; set once, in `main`.
 static BACKEND: std::sync::OnceLock<Backend> = std::sync::OnceLock::new();
+
+/// The recorder this invocation's work reports to (RFC SMYSL-11 §5.4): made when `--perf` asks
+/// for its figures, or when a long command's progress shows a rate. Kept here, as `BACKEND` is,
+/// because the spinners that read it are drawn far from `main`; the library itself keeps no
+/// meter but the scope's (guarantee A2).
+static PERF: std::sync::OnceLock<std::sync::Arc<smysl::perf::Recorder>> =
+    std::sync::OnceLock::new();
+
+/// Commands whose progress shows their stage's rate, and the stage.
+const RATED: &[(&str, smysl::perf::Stage)] = &[
+    ("ingest", smysl::perf::Stage::IngestDoc),
+    ("lib", smysl::perf::Stage::IngestLib),
+];
+
+/// A spinner's rate for `stage`: its units a second over the last 10 s, once it has done any.
+fn perf_rate(stage: smysl::perf::Stage) -> Option<progress::Rate> {
+    let rec = PERF.get()?.clone();
+    Some(Box::new(move || {
+        let s = rec.snapshot();
+        let st = s.stage(stage)?;
+        (st.units > 0).then(|| format!("{} {}/s", per_second(st.rate[1]), stage.unit()))
+    }))
+}
+
+/// A rate, whole at 100 a second or more, to three significant digits below.
+fn per_second(x: f64) -> String {
+    match x {
+        x if x >= 100.0 => format!("{x:.0}"),
+        x if x >= 10.0 => format!("{x:.1}"),
+        x if x >= 1.0 => format!("{x:.2}"),
+        x => format!("{x:.3}"),
+    }
+}
+
+/// Nanoseconds in the unit that reads best.
+fn perf_duration(ns: u64) -> String {
+    match ns {
+        0..=9_999 => format!("{ns} ns"),
+        10_000..=9_999_999 => format!("{:.1} µs", ns as f64 / 1e3),
+        10_000_000..=9_999_999_999 => format!("{:.1} ms", ns as f64 / 1e6),
+        _ => format!("{:.1} s", ns as f64 / 1e9),
+    }
+}
+
+/// What `--perf` prints: each stage that did anything, in §3's order. The rate is units over
+/// the stage's own busy time, apart from the time spent outside it; the percentiles are since
+/// the start, each at most 25 % above the true one.
+fn perf_report(s: &smysl::perf::Snapshot, json: bool) -> String {
+    let own = |st: &smysl::perf::StageStats| {
+        (st.busy_ns > 0).then(|| st.units as f64 * 1e9 / st.busy_ns as f64)
+    };
+    if json {
+        let mut o = format!(
+            "{{\"schema\": \"smysl-perf/1\", \"elapsed_ns\": {}, \"stages\": [",
+            s.elapsed_ns
+        );
+        for (i, st) in s.stages.iter().enumerate() {
+            let l = &st.latency_all;
+            o.push_str(&format!(
+                "{}{{\"stage\": \"{}\", \"unit\": \"{}\", \"units\": {}, \"bytes\": {}, \"ops\": {}, \"in_flight\": {}, \"busy_ns\": {}, \"rate\": {}, \"p50_ns\": {}, \"p90_ns\": {}, \"p99_ns\": {}, \"max_ns\": {}}}",
+                if i == 0 { "" } else { ", " },
+                st.stage.name(),
+                st.stage.unit(),
+                st.units,
+                st.bytes,
+                st.ops,
+                st.in_flight,
+                st.busy_ns,
+                own(st).map_or("null".to_string(), |r| format!("{r:.3}")),
+                l.p50_ns,
+                l.p90_ns,
+                l.p99_ns,
+                st.max_ns,
+            ));
+        }
+        o.push_str("]}\n");
+        return o;
+    }
+    let mut o = format!("perf: {} elapsed\n", perf_duration(s.elapsed_ns));
+    if s.stages.is_empty() {
+        o.push_str("  no stage did any work\n");
+    }
+    for st in &s.stages {
+        let rate = own(st)
+            .map(|r| format!("  {} {}/s busy", per_second(r), st.stage.unit()))
+            .unwrap_or_default();
+        let ops = if st.ops > 0 {
+            let l = &st.latency_all;
+            format!(
+                "  {} op(s), p50 {} p90 {} p99 {} max {}",
+                st.ops,
+                perf_duration(l.p50_ns),
+                perf_duration(l.p90_ns),
+                perf_duration(l.p99_ns),
+                perf_duration(st.max_ns)
+            )
+        } else {
+            String::new()
+        };
+        o.push_str(&format!(
+            "  {:<13} {} {}(s), {} bytes{rate}{ops}\n",
+            st.stage.name(),
+            st.units,
+            st.stage.unit(),
+            st.bytes
+        ));
+    }
+    o
+}
 
 /// The shards `--shard` named, for a store that is a library (SMYSL-2.8 §4.4). Set once, in
 /// `main`; unset means every shard, read as the library reads them.
@@ -9568,9 +9785,16 @@ fn lib_import(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
     if let Some(o) = m.get_one::<String>("origin") {
         opts = opts.origin(o.clone());
     }
-    let outcome = match with_library(m, global, "import", true, |lib| {
+    let spin = Spinner::with_rate(
+        progress_style(global),
+        "importing",
+        perf_rate(smysl::perf::Stage::IngestLib),
+    );
+    let outcome = with_library(m, global, "import", true, |lib| {
         smysl::lib::import(lib, &inputs, &opts)
-    }) {
+    });
+    spin.finish("");
+    let outcome = match outcome {
         Ok(o) => o,
         Err(code) => return code,
     };
@@ -12032,7 +12256,11 @@ fn cmd_ingest_text(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
         smysl::TextIngest::new(&mut lib, target, level).with_digest_budget(digest_budget);
     ingest.reextract = m.get_flag("reextract");
 
-    let spin = Spinner::new(progress_style(global), format!("ingesting {who}"));
+    let spin = Spinner::with_rate(
+        progress_style(global),
+        format!("ingesting {who}"),
+        perf_rate(smysl::perf::Stage::IngestDoc),
+    );
     let outcome = smysl::Ingestor::new(&registry, opts).ingest_text(&mut ingest);
     spin.finish("");
     // Windows are committed as they go, so whatever landed is signed, even when a later window
@@ -12519,7 +12747,11 @@ fn cmd_ingest(m: &ArgMatches, global: &ArgMatches) -> ExitCode {
     }
 
     // One model call per chunk at least, so the wait is real and worth reporting.
-    let spin = Spinner::new(style, format!("ingesting {source}"));
+    let spin = Spinner::with_rate(
+        style,
+        format!("ingesting {source}"),
+        perf_rate(smysl::perf::Stage::IngestDoc),
+    );
     let outcome = smysl::Ingestor::new(&registry, opts).ingest(&store, &input);
     spin.finish("");
 
@@ -13597,6 +13829,15 @@ fn sign_verify_args(cmd: Command) -> Command {
 #[cfg(feature = "sign")]
 use sign::{cmd_keygen, cmd_keys, cmd_sign, cmd_verify};
 
+#[cfg(feature = "bench")]
+use bench::cmd_bench;
+
+#[cfg(not(feature = "bench"))]
+fn cmd_bench(_m: &ArgMatches, _global: &ArgMatches) -> ExitCode {
+    eprintln!("smysl bench: this build has no benchmarks (build with --features bench)");
+    ExitCode::Usage
+}
+
 #[cfg(not(feature = "sign"))]
 fn no_sign(cmd: &str) -> ExitCode {
     eprintln!("smysl {cmd}: this build has no signatures (build with --features sign)");
@@ -13915,7 +14156,17 @@ fn main() -> ProcExitCode {
         }
     }
 
-    let code = match name {
+    // RFC SMYSL-11 §5.4: `--perf`, and the rate a long command's progress shows. A recorder
+    // observes only when one of them asks, so any other invocation's call sites cost a
+    // thread-local read (G6). Its report goes to stderr, never stdout (PF-4).
+    let perf = matches.get_one::<String>("perf").cloned();
+    let rated = RATED.iter().any(|(c, _)| *c == name) && progress_style(&matches).is_enabled();
+    if perf.is_some() || rated {
+        let _ = PERF.set(std::sync::Arc::new(smysl::perf::Recorder::new(
+            smysl::perf::monotonic(),
+        )));
+    }
+    let run = || match name {
         "fmt" => cmd_fmt(sub, &matches),
         "check" => cmd_check(sub, &matches),
         "merge" => cmd_merge(sub, &matches),
@@ -13961,6 +14212,7 @@ fn main() -> ProcExitCode {
         "sign" => cmd_sign(sub, &matches),
         "verify" => cmd_verify(sub, &matches),
         "keys" => cmd_keys(sub, &matches),
+        "bench" => cmd_bench(sub, &matches),
         _ => {
             // Unreachable while every command in `COMMANDS` has an arm above, which
             // `command_table_matches_section_23` enforces. Kept as the honest answer if one
@@ -13976,6 +14228,13 @@ fn main() -> ProcExitCode {
             ExitCode::Failure
         }
     };
+    let code = match PERF.get() {
+        Some(rec) => smysl::perf::observe(rec.clone(), run),
+        None => run(),
+    };
+    if let (Some(form), Some(rec)) = (perf, PERF.get()) {
+        eprint!("{}", perf_report(&rec.snapshot(), form == "json"));
+    }
     ProcExitCode::from(code.as_i32() as u8)
 }
 
@@ -19990,7 +20249,7 @@ mod tests {
     /// reconcile, not a miscount.
     #[test]
     fn command_table_matches_section_23() {
-        assert_eq!(COMMANDS.len(), 45);
+        assert_eq!(COMMANDS.len(), 46);
         let names: Vec<&str> = COMMANDS.iter().map(|c| c.name).collect();
         assert_eq!(
             names,
@@ -20039,7 +20298,8 @@ mod tests {
                 "keygen",
                 "sign",
                 "verify",
-                "keys"
+                "keys",
+                "bench"
             ]
         );
     }
@@ -20138,11 +20398,14 @@ mod tests {
         for c in COMMANDS {
             // Six phase vocabularies, one per RFC with commands: `SM-P*` is SMYSL-1's
             // delivery plan, `TX-P*` is SMYSL-2.4's, `TL-P*` is SMYSL-3's, `BQ-P*` is
-            // SMYSL-4's, `LS-P*` is SMYSL-6's and `SG-P*` is SMYSL-7's. A release number is
-            // the seventh form, for a command that arrived outside any plan.
-            let phase = ["SM-P", "TX-P", "TL-P", "BQ-P", "LS-P", "SG-P", "TR-P"]
-                .iter()
-                .any(|p| c.phase.starts_with(p));
+            // SMYSL-4's, `LS-P*` is SMYSL-6's, `SG-P*` is SMYSL-7's, `TR-P*` SMYSL-8's and
+            // `PF-P*` SMYSL-11's. A release number is the other form, for a command that
+            // arrived outside any plan.
+            let phase = [
+                "SM-P", "TX-P", "TL-P", "BQ-P", "LS-P", "SG-P", "TR-P", "PF-P",
+            ]
+            .iter()
+            .any(|p| c.phase.starts_with(p));
             let cycle = c
                 .phase
                 .split('.')

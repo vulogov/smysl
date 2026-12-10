@@ -234,6 +234,10 @@ fn id<const N: usize>(b: &[u8], what: &str) -> Result<[u8; N], ReadError> {
 
 /// Read an OTLP/JSON `ExportTraceServiceRequest`.
 pub fn read_json(text: &str) -> Result<Vec<Span>, ReadError> {
+    super::metered(text.len(), Vec::len, || read_json_unmetered(text))
+}
+
+fn read_json_unmetered(text: &str) -> Result<Vec<Span>, ReadError> {
     let doc = json::parse(text)?;
     let mut out = Vec::new();
     for rs in otlp::array(&doc, "resourceSpans")? {
@@ -297,6 +301,11 @@ pub fn read_json(text: &str) -> Result<Vec<Span>, ReadError> {
 /// Read a protobuf `ExportTraceServiceRequest`.
 #[cfg(feature = "reader-otlp")]
 pub fn read_proto(bytes: &[u8]) -> Result<Vec<Span>, ReadError> {
+    super::metered(bytes.len(), Vec::len, || read_proto_unmetered(bytes))
+}
+
+#[cfg(feature = "reader-otlp")]
+fn read_proto_unmetered(bytes: &[u8]) -> Result<Vec<Span>, ReadError> {
     pb::read(bytes)
 }
 

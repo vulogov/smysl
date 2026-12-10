@@ -28,14 +28,14 @@ As a library:
 
 ```toml
 [dependencies]
-smysl = "1.21"
+smysl = "1.22"
 ```
 
 Add `default-features = false` for the pure library: no async runtime, no HTTP client and no
 argument parser in the dependency tree, verified in CI on every push rather than promised
 here.
 
-**The crate is `1.21.0` and the format is `smysl/1.0`.** The crate version means the API is
+**The crate is `1.22.0` and the format is `smysl/1.0`.** The crate version means the API is
 frozen: every public item moves only with a 2.0, enforced per crate by `cargo-semver-checks` on
 every push. [`Documentation/API_CONTRACT.md`](Documentation/API_CONTRACT.md) is that promise
 written down. The format version means nothing about the format changed incompatibly:
@@ -44,22 +44,23 @@ Python, JavaScript and Go written from the specification alone — and `smysl/1.
 record rather than a change. SMYSL-2's library records and SMYSL-3's `x.tel/v1`, at revision 2 since 1.18, are additions a
 1.0 reader skips.
 
-## Release 1.21.0
+## Release 1.22.0
 
-Signatures that change what counts, and three measurements on real incidents, two RFCs built to
-their last phase. The wire format did not change. The full account is in
-[`CHANGELOG.md`](CHANGELOG.md).
+GE-M7 run, from replay to a Train-Ticket deployment, and smysl's own speed measured: two RFCs built
+to their last phase, and one new crate, `smysl-bench`. The wire format did not change. The full
+account is in [`CHANGELOG.md`](CHANGELOG.md).
 
-- **Signatures that act.** Under `--trust-sigs advisory|selective|strict` (RFC SMYSL-8), an
-  attestation whose signature fails stops counting toward corroboration, threads and the
-  authority to retract. `smysl keys` adds, revokes and rotates keys. `ingest`, `tel read` and
-  `merge` sign at the commit, and `merge --require-sigs` refuses a store that would fail.
-- **Faster library commits.** The text library's range tables grow in blocks. At 10⁵ units the
-  late commit is 4.75 ms at p50, down from 7.7 (RFC SMYSL-9).
-- **Measured on RCAEval, as measured.** `tel/minhash/2` adds two kinds of similarity feature, and
-  `step:` reads a series at a coarser cadence. Neither new feature beats the 1.20 default on real
-  incidents, so `/1` stays the default. Calibration carries at 5 s and 15 s, but only when it was
-  done at that cadence. GE-M7 on agents is still owed.
+- **An agent with a ledger, measured.** On RCAEval replay, the ledger and rule TQ lower the share
+  of an agent's claims that are fabricated, 1.2 % against 4.1 % over 264 cases, and every
+  `SMY-W606` was a real fabrication (RFC SMYSL-10). On a Train-Ticket deployment, the change data
+  finds the root in 49 of 60 change-caused faults, but the ledger does not help name the cause.
+- **How fast, per stage.** `--perf` on any command says where its time went. `smysl bench` times
+  ten seeded workloads, compares a run `--against` a baseline, and sizes a deployment with
+  `--estimate`; its rates repeat within 2.6 % over three days, and the first baseline is in
+  [`Documentation/perf/`](Documentation/perf/). An agent's tool call costs 5.8 ms more with the
+  ledger (RFC SMYSL-11).
+- **`min=` for episode similarity.** Templates seen fewer than `N` times are left out; on Sock Shop
+  recurrence recall@5 goes from 0.24 to 0.56 (SMYSL-9 R3-A).
 
 Building from source:
 
@@ -420,7 +421,7 @@ and `cargo run --example information_theory` for the library layer. See
 
 ## Status
 
-Crate `1.21.0`, format `smysl/1.0`, kernel `smysl.kernel/0.1`. The contract is
+Crate `1.22.0`, format `smysl/1.0`, kernel `smysl.kernel/0.1`. The contract is
 [`Documentation/SMYSL_FORMAT_SPEC.md`](Documentation/SMYSL_FORMAT_SPEC.md) — everything a
 second implementation must obey, and nothing else.
 
@@ -453,7 +454,7 @@ in the RFC set beside the measurements that made them.
 | TX-P10 – P13 | semantic retrieval, export and import, lenses and `migrate`, scale (shards, redb) | **done** |
 
 RFC SMYSL-3, telemetry, is built to its last phase. Its experiments ran on simulated data and
-say so; the runs on real data, and GE-M7 on agents, are owed.
+say so; GE-M7 on agents ran in 1.22 (RFC SMYSL-10, below), and the runs on real data are owed.
 
 | Phase | Delivers | State |
 |---|---|---|
@@ -495,6 +496,18 @@ phases in 1.21. SMYSL-9's similarity and cadence runs are on RCAEval's real inci
 | RT-P1 | range tables that grow by less than their size | **done** |
 | SI-P1 – P2 | `tel/minhash/2`: novel templates, kinds; run on RCAEval, no gate met | **done** |
 | CC-P1 – P2 | `step:` and `agg:`, calibration at 5 s and 15 s on RCAEval | **done** |
+
+RFC SMYSL-10, GE-M7 on agents, and RFC SMYSL-11, performance, are built to their last phases in
+1.22. GE-M7 ran on RCAEval's real incidents and on a Train-Ticket deployment of its own.
+
+| Phase | Delivers | State |
+|---|---|---|
+| M7-P1 – P2 | `examples/ge_m7`: the harness, tools, four arms, the oracle; the pilot and the freeze | **done** |
+| M7-P3 – P4 | RCAEval replay on a local model (three repetitions) and on Claude Haiku 5.5 | **done** |
+| M7-P5 | Train-Ticket deployed locally, 90 cases captured and scored; D-T12 closed, not supported | **done** |
+| PF-P1 – P2 | `smysl::perf`, live stage meters; `smysl-bench` and `smysl bench` | **done** |
+| PF-P3 – P4 | every stage measured; `--perf`, Prometheus text, `to_series`, the `model` stage | **done** |
+| PF-P5 | `--against`, `--estimate`; the first baseline; an agent step's overhead | **done** |
 
 Model providers, and how far each has actually been proven — an untested mapper is a
 reading of a vendor's documentation, not a fact about their API:

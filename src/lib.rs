@@ -14,7 +14,8 @@
 //! # Guarantees to embedders (§12.3)
 //!
 //! - **A1** No panics on untrusted input.
-//! - **A2** No global state, no implicit I/O.
+//! - **A2** No global state, no implicit I/O. A meter the caller installs for a scope
+//!   ([`perf::observe`]) is the caller's, on that thread, for that closure: not global state.
 //! - **A3** No hidden async - only `smysl-provider` needs a runtime.
 //! - **A4** Typed, `#[non_exhaustive]` errors.
 //! - **A5** Determinism is part of the API: making `pack`, `merge`, `derive_thread`,
@@ -339,6 +340,91 @@ pub use smysl_query as query;
 /// only through the facade). Any configured provider serves — a local Ollama model or a hosted
 /// one — since the call is one `Provider::complete` and nothing about it is provider-specific.
 ///
+/// Performance data (RFC SMYSL-11 §5): `smysl_core::perf`, and the one clock the library
+/// offers for it.
+///
+/// ```
+/// use std::sync::Arc;
+/// use smysl::perf::{monotonic, observe, Recorder, Stage};
+///
+/// let rec = Arc::new(Recorder::new(monotonic()));
+/// observe(rec.clone(), || {
+///     // … the work: ingest, append, check, query …
+///     smysl::perf::done(Stage::Check, 1, 0);
+/// });
+/// let snap = rec.snapshot();
+/// assert_eq!(snap.stage(Stage::Check).map(|s| s.units), Some(1));
+/// ```
+///
+/// In `lib.rs` rather than a file of its own, as [`translate`] is: rule A reads every other
+/// file under `src/` as the CLI's.
+pub mod perf {
+    pub use smysl_core::perf::*;
+
+    /// A monotonic clock for a [`Recorder`]: nanoseconds since this call. The library never
+    /// reads a clock on its own (guarantee A2); this is one a caller may choose to pass in.
+    pub fn monotonic() -> Clock {
+        let origin = std::time::Instant::now();
+        Box::new(move || u64::try_from(origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
+    }
+
+    /// The job label [`to_series`] gives a program's own performance series.
+    #[cfg(feature = "tel")]
+    pub const JOB: &str = "smysl";
+
+    /// A program's performance as smysl telemetry (RFC SMYSL-11 §5.4): `snapshot` read as one
+    /// Prometheus scrape of [`Snapshot::to_prometheus`], taken at `now_ms` from the target
+    /// `job="smysl"`, `instance=instance`, and recorded as `prom` series after `history`, as
+    /// `smysl tel read` records a scrape. One series per stage and measure, a sample each.
+    ///
+    /// The time is the caller's (guarantee A2), and so is the store: writing the series into
+    /// one is the program's choice (G4). The scrape is read by smysl's own reader, so under an
+    /// observing meter it is `ingest.tel` work like any other. [`Unrecorded`] is the history of
+    /// a program's first scrape; after that, the substrate it records into
+    /// (`smysl::tel::scrape::SubstrateHistory`).
+    #[cfg(feature = "tel")]
+    pub fn to_series(
+        snapshot: &Snapshot,
+        now_ms: u64,
+        instance: &str,
+        history: &impl smysl_tel::scrape::History,
+    ) -> Result<smysl_tel::scrape::Scraped, smysl_tel::scrape::ScrapeError> {
+        use smysl_tel::readers::prom;
+        use smysl_tel::scrape::{self, ScrapeError};
+        let text = snapshot.to_prometheus();
+        let read = prom::read(&text, &[("instance", instance), ("job", JOB)])
+            .map_err(|e| ScrapeError::Unit(e.to_string()))?;
+        let mut out = scrape::record(
+            &read,
+            now_ms,
+            &scrape::instrument_key(JOB, instance),
+            history,
+        )?;
+        out.measured_at("exporter", &scrape::origin_key(JOB, instance))?;
+        Ok(out)
+    }
+
+    /// The history of a series nothing has recorded yet: no sample before, none live.
+    #[cfg(feature = "tel")]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Unrecorded;
+
+    #[cfg(feature = "tel")]
+    impl smysl_tel::scrape::History for Unrecorded {
+        fn before(
+            &self,
+            _series: &smysl_core::Uid,
+            _t_ms: u64,
+        ) -> Result<Option<smysl_series::Sample>, smysl_series::Error> {
+            Ok(None)
+        }
+
+        fn live(&self, _t_ms: u64) -> Result<Vec<(smysl_core::Uid, String)>, smysl_series::Error> {
+            Ok(Vec::new())
+        }
+    }
+}
+
 /// In `lib.rs` rather than a file of its own: rule A reads every other file under `src/` as the
 /// CLI's, and this is the facade's.
 #[cfg(feature = "providers")]
@@ -404,8 +490,7 @@ pub mod translate {
             let request = Request::new(&self.model, p.user)
                 .with_system(p.system)
                 .with_max_output(MAX_OUTPUT);
-            self.provider
-                .complete(&request)
+            smysl_provider::complete(self.provider, &request)
                 .map(|c| c.text)
                 .map_err(|e| TranslateError::Provider(e.to_string()))
         }
@@ -450,6 +535,12 @@ pub use smysl_lsp as lsp;
 /// verified against a key file. Pure. Behind `sign`.
 #[cfg(feature = "sign")]
 pub use smysl_sign as sign;
+
+/// Benchmark workloads and their runner (RFC SMYSL-11, Part A): W-S, a seeded store, and the
+/// ledger step, `check` and `pack` over it, timed by a clock the caller passes in. Pure. Behind
+/// `bench`, which `cli` turns on; `smysl bench` is the command.
+#[cfg(feature = "bench")]
+pub use smysl_bench as bench;
 
 /// The crate version, as a convenience for embedders recording provenance.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -672,7 +763,7 @@ mod tests {
     /// manifest, and the diff will say what you decided.
     #[test]
     fn the_crate_version_is_the_one_we_intend_to_ship() {
-        assert_eq!(VERSION, "1.21.0");
+        assert_eq!(VERSION, "1.22.0");
     }
 
     /// A crate major bump MUST NOT imply a format break, and vice versa (§11). The two
