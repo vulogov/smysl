@@ -153,7 +153,7 @@ smysl v1.22.0
 └── serde_json v1.0.151
     ├── itoa v1.0.18
     ├── memchr v2.8.3
-    ├── serde_core v1.0.229
+    ├── serde_core v1.0.230
     └── zmij v1.0.23
 ```
 ]
