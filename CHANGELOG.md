@@ -7,7 +7,7 @@ and the facade asserts the two are independent.
 
 ---
 
-## Unreleased — 1.22.0
+## 1.22.0 — 2026-12-10
 
 Two RFCs, both built in full, and a follow-up to a third. GE-M7 has run (RFC SMYSL-10), from
 RCAEval replay to a Train-Ticket deployment of its own, and smysl now measures its own speed
