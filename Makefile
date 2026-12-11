@@ -114,8 +114,9 @@ doc-gate: ## Rustdoc with warnings denied, as docs.rs would show it
 # be; everything in them shipped in the release after.
 # 1.12.0, 1.13.0 and 1.14.0 were cut and never published; 1.15.0 reached the registry on
 # 2026-11-14, 1.16.0 on 2026-11-16, 1.17.0 on 2026-11-19, 1.18.0 on 2026-11-22, 1.19.0 on
-# 2026-11-23, 1.20.0 on 2026-11-24 and 1.21.0 on 2026-11-25, so the baseline moves with each.
-BASELINE  := 1.21.0
+# 2026-11-23, 1.20.0 on 2026-11-24, 1.21.0 on 2026-11-25 and 1.22.0 on 2026-12-10, so the
+# baseline moves with each.
+BASELINE  := 1.22.0
 # The baseline is taken from **this repository's tag**, not from the registry index, and that
 # is a reproducibility fix rather than a preference. `--baseline-version` resolves the version
 # through `index.crates.io` on every run even when the rustdoc for it is already cached, so a
@@ -133,7 +134,7 @@ BASELINE_REV := v$(BASELINE)
 PUBLISHED := smysl-core smysl-graph smysl-check smysl-pack smysl-thread smysl-render \
              smysl-retrieve smysl-embed smysl-provider smysl-ingest smysl-tui smysl \
              smysl-text smysl-query smysl-measure smysl-lib smysl-embed-candle \
-             smysl-tel smysl-series smysl-bund smysl-lsp smysl-sign
+             smysl-tel smysl-series smysl-bund smysl-lsp smysl-sign smysl-bench
 
 # Crates that exist here but are not on crates.io yet, so `semver` has no baseline to fetch
 # for them and would report "version not found in registry" — a red job saying nothing. They
@@ -143,9 +144,9 @@ PUBLISHED := smysl-core smysl-graph smysl-check smysl-pack smysl-thread smysl-re
 # `smysl-lib` and `smysl-embed-candle`, until `smysl-tel` and `smysl-series` (RFC SMYSL-3) in 1.17,
 # which were published with 1.17.0 and joined PUBLISHED, and `smysl-bund` (RFC SMYSL-4), published
 # with 1.18.0, and `smysl-lsp` (RFC SMYSL-6) and `smysl-sign` (RFC SMYSL-7), published with
-# 1.20.0. Empty again from there, until `smysl-bench` (RFC SMYSL-11), built in 1.22; a new crate
-# joins PUBLISHED at the baseline commit of the release that publishes it.
-UNPUBLISHED := smysl-bench
+# 1.20.0, and `smysl-bench` (RFC SMYSL-11), published with 1.22.0. Empty again from there; a new
+# crate joins PUBLISHED at the baseline commit of the release that publishes it.
+UNPUBLISHED :=
 
 # The library crates behind the facade: everything published except the facade itself, plus
 # the ones not published yet. Their *surface* is watched from the first commit — `api-check`
