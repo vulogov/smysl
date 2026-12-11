@@ -7,6 +7,34 @@ and the facade asserts the two are independent.
 
 ---
 
+## Unreleased — 1.23.0
+
+What 1.22 leaves open, by what it blocks rather than the order it is easiest.
+
+**GE-M7 left two readings undecided.** On the local model the ledger lowers fabrication pooled
+over 264 cases, but the held-out run alone did not replicate it (G-9), and on Claude Haiku 5.5
+the interval reaches 0. On Train-Ticket the ledger did not help name the causal change, and cost
+accuracy on change-caused faults; D-T12 is closed as not supported, and what an agent would need
+from the ledger there is not yet asked.
+
+**Episode similarity on Train Ticket is still below its no-templates figure.** Its templates are
+request payloads printed whole; no template reading tried beats none, and none ships.
+
+**The language server in more editors.** Neovim is the recipe that was run in an editor; the
+Helix, VS Code and Zed recipes are read against their documentation, not run.
+
+**What an agent step still pays.** With the check kept, about 5 ms of the ledger's 5.8 ms a tool
+call is outside every metered stage: building the tool's units and the library's write to disk
+(RFC SMYSL-11 A4-9).
+
+**And what earlier releases left.** The real-data runs (GE-M1 on a cluster observed for seven
+days, the Zabbix fixtures, GE-M2 and GE-M5 on DeathStarBench at production-like load);
+calibration on a production system rather than a benchmark; OKO's own ledger, which is OKO's
+code; the cache's written share, the repair a cut would do, the bound stated in tokens, the
+sizing residual on German, the Ollama arm's model size; questions still unread, a subject by a
+name the store does not write, GE-T7 on a thousand real works, and the ones only people can
+close. None of it moved in 1.22.
+
 ## 1.22.0 — 2026-12-10
 
 Two RFCs, both built in full, and a follow-up to a third. GE-M7 has run (RFC SMYSL-10), from
