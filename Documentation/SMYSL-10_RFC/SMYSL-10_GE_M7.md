@@ -1,8 +1,11 @@
 # RFC SMYSL-10 — GE-M7: does smysl make agent RCA better?
 
 **Author:** Vladimir Ulogov
-**Status:** draft, R1 (2026-11-25): read against the code; §12 lists what R1 found and how §10's
-questions are settled. M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
+**Status:** amended in review against the code (R1, 2026-11-25; §12 lists what R1 found and how
+§10's questions are settled). M7-P1 to M7-P5 run (1.22): complete, every phase's exit met. On
+the local model G-1 holds pooled (G-11, A8) but not on the held-out run alone (G-9, A5); on
+Claude Haiku 5.5, H-1 is undecided (A9); on Train-Ticket, G-15 passes and G-6 fails (A21).
+M7-P1 to M7-P3, the held-out M7-P3H, repetition 2's M7-P3R and the hosted M7-P4 done
 (§11, A1 to A9); M7-P5 pre-registered (A10), and its local deployment measured (A11 to A17): with
 the capture stack trimmed and a fresh deployment for every case, its first exit holds for an
 hour of load (A16); in the fault trials, 6 of 8 fault types are visible to requests, and spare
